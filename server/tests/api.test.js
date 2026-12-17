@@ -121,6 +121,15 @@ async function main() {
   });
 
   /* ── Public directory ───────────────────────────────────────────────── */
+  await test('GET /api/platform exposes only safe public flags', async () => {
+    const r = await api('/api/platform');
+    assert.equal(r.status, 200);
+    assert.equal(r.json.maintenance, false);
+    assert.equal(r.json.platformName, 'Medirdv');
+    assert.equal(r.json.supportEmail, 'support@medirdv.dz');
+    assert.deepEqual(Object.keys(r.json).sort(), ['maintenance', 'platformName', 'supportEmail']);
+  });
+
   await test('GET /api/doctors lists verified doctors', async () => {
     const r = await api('/api/doctors?verified=1&limit=50');
     assert.equal(r.status, 200);
@@ -174,6 +183,63 @@ async function main() {
     assert.equal(r.json.appointment.doctor.id, doctorId);
   });
 
+  await test('booking window limits availability and rejects out-of-window writes', async () => {
+    const current = await api('/api/admin/settings', { token: admin.token });
+    assert.equal(current.status, 200);
+    const previousDays = current.json.settings.bookingWindowDays;
+    try {
+      const saved = await api('/api/admin/settings', {
+        method: 'PUT', token: admin.token, body: { bookingWindowDays: '2' },
+      });
+      assert.equal(saved.status, 200);
+
+      const range = await api(`/api/doctors/${doctorId}/slots?days=60`);
+      assert.equal(range.status, 200);
+      assert.equal(range.json.days.length, 2);
+
+      const profile = await api(`/api/doctors/${doctorId}`);
+      const workdays = new Set(profile.json.workingHours.map((hour) => hour.weekday));
+      const baseDate = range.json.days.at(-1)?.date;
+      assert.ok(baseDate, 'expected an availability window date');
+      let outsideDate;
+      for (let offset = 17; offset <= 30 && !outsideDate; offset++) {
+        const date = new Date(`${baseDate}T00:00:00.000Z`);
+        date.setUTCDate(date.getUTCDate() + offset);
+        if (workdays.has(date.getUTCDay())) outsideDate = date.toISOString().slice(0, 10);
+      }
+      assert.ok(outsideDate, 'expected a working day beyond the configured window');
+
+      const blockedSlots = await api(`/api/doctors/${doctorId}/slots?date=${outsideDate}`);
+      assert.deepEqual(blockedSlots.json.slots, []);
+      const directBooking = await api('/api/appointments', {
+        method: 'POST', token: patient.token, body: { doctorId, startTime: `${outsideDate}T09:00` },
+      });
+      assert.equal(directBooking.status, 400);
+      assert.equal(directBooking.json.error.code, 'BOOKING_WINDOW');
+
+      const existing = (await api('/api/appointments/mine?filter=upcoming', { token: patient.token })).json.items
+        .find((appointment) => appointment.doctor.id === doctorId && appointment.startTime === slot.startIso);
+      assert.ok(existing, 'expected the earlier test booking to remain available for rescheduling');
+      const reschedule = await api(`/api/appointments/${existing.id}/reschedule`, {
+        method: 'POST', token: patient.token, body: { startTime: `${outsideDate}T09:00` },
+      });
+      assert.equal(reschedule.status, 400);
+      assert.equal(reschedule.json.error.code, 'BOOKING_WINDOW');
+
+      const overLimit = await api('/api/admin/settings', {
+        method: 'PUT', token: admin.token, body: { bookingWindowDays: '35' },
+      });
+      assert.equal(overLimit.status, 200);
+      const cappedRange = await api(`/api/doctors/${doctorId}/slots?days=60`);
+      assert.equal(cappedRange.json.days.length, 30);
+    } finally {
+      const restored = await api('/api/admin/settings', {
+        method: 'PUT', token: admin.token, body: { bookingWindowDays: previousDays },
+      });
+      assert.equal(restored.status, 200);
+    }
+  });
+
   await test('double booking of the same slot is rejected (409 SLOT_TAKEN)', async () => {
     const other = await api('/api/auth/register', {
       method: 'POST',
@@ -207,13 +273,16 @@ async function main() {
   });
 
   await test('booking outside working hours is rejected (400 OUT_OF_HOURS)', async () => {
+    const window = await api(`/api/doctors/${doctorId}/slots?days=2`);
+    const date = window.json.days[1]?.date;
+    assert.ok(date, 'expected a future date in the booking window');
     const r = await api('/api/appointments', {
       method: 'POST',
       token: patient.token,
-      body: { doctorId, startTime: '2030-01-01T23:30' },
+      body: { doctorId, startTime: `${date}T23:30` },
     });
     assert.equal(r.status, 400);
-    assert.ok(['OUT_OF_HOURS', 'PAST_SLOT'].includes(r.json.error.code));
+    assert.equal(r.json.error.code, 'OUT_OF_HOURS');
   });
 
   await test('doctor sees the request and confirms it', async () => {
@@ -324,6 +393,33 @@ async function main() {
     const r = await api('/api/admin/appointments?limit=5', { token: admin.token });
     assert.equal(r.status, 200);
     assert.ok(r.json.items.length >= 1);
+  });
+
+  await test('admin public platform settings are reflected safely', async () => {
+    const current = await api('/api/admin/settings', { token: admin.token });
+    assert.equal(current.status, 200);
+    const original = current.json.settings;
+    try {
+      const saved = await api('/api/admin/settings', {
+        method: 'PUT', token: admin.token,
+        body: { maintenance: '1', platformName: 'Medirdv QA', supportEmail: 'help@example.dz' },
+      });
+      assert.equal(saved.status, 200);
+      const publicState = await api('/api/platform');
+      assert.equal(publicState.status, 200);
+      assert.equal(publicState.json.maintenance, true);
+      assert.equal(publicState.json.platformName, 'Medirdv QA');
+      assert.equal(publicState.json.supportEmail, 'help@example.dz');
+    } finally {
+      await api('/api/admin/settings', {
+        method: 'PUT', token: admin.token,
+        body: {
+          maintenance: original.maintenance,
+          platformName: original.platformName,
+          supportEmail: original.supportEmail,
+        },
+      });
+    }
   });
 
   await test('admin verifies a pending doctor', async () => {

@@ -1,11 +1,24 @@
 // /api/doctors — public directory, profiles, slots, reviews + /api/contact.
 import { Router } from 'express';
 import { get, all, run, notify } from '../db.js';
-import { asyncH, fail, rateLimit, validate, validators, algiersNow } from '../lib.js';
+import { asyncH, fail, rateLimit, validate, validators, algiersNow, addDays } from '../lib.js';
 import { requireAuth } from '../middleware.js';
 import { slotsForDate, availabilitySummary } from '../availability.js';
+import { bookingWindowDays } from '../booking-window.js';
 
 const router = Router();
+
+/* Public platform flags used for informational banners (no private settings). */
+router.get('/platform', (_req, res) => {
+  const maintenance = get("SELECT value FROM settings WHERE key = 'maintenance'");
+  const platformName = get("SELECT value FROM settings WHERE key = 'platformName'");
+  const supportEmail = get("SELECT value FROM settings WHERE key = 'supportEmail'");
+  res.json({
+    maintenance: maintenance?.value === '1',
+    platformName: platformName?.value || 'Medirdv',
+    supportEmail: supportEmail?.value || 'support@medirdv.dz',
+  });
+});
 
 const SPECIALTIES = [
   'General Practitioner',
@@ -153,7 +166,7 @@ router.get(
       joinedAt: row.created_at,
       reviews,
       workingHours: hours.map((h) => ({ weekday: h.weekday, start: h.start_time, end: h.end_time, slotMinutes: h.slot_minutes })),
-      nextAvailable: availabilitySummary(id, now.date, 14).find((d) => d.count > 0) || null,
+      nextAvailable: availabilitySummary(id, now.date, Math.min(14, bookingWindowDays())).find((d) => d.count > 0) || null,
     });
   }),
 );
@@ -169,10 +182,10 @@ router.get(
 
     if (req.query.date) {
       const date = String(req.query.date);
-      if (date < now.date) return res.json({ date, slots: [] });
+      if (date < now.date || date >= addDays(now.date, bookingWindowDays())) return res.json({ date, slots: [] });
       return res.json({ date, slots: slotsForDate(id, date, { includeTaken: true }) });
     }
-    const days = Math.min(30, Math.max(1, Number(req.query.days) || 7));
+    const days = Math.min(bookingWindowDays(), 30, Math.max(1, Number(req.query.days) || 7));
     const out = [];
     for (let i = 0; i < days; i++) {
       const d = new Date(Date.parse(now.date + 'T00:00:00Z') + i * 86400000).toISOString().slice(0, 10);

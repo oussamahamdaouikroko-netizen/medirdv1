@@ -6,13 +6,13 @@
   "type": "module",
   "scripts": {
     "dev": "concurrently -k -n api,web -c blue,cyan \"npm run dev:api\" \"npm run dev:web\"",
-    "dev:api": "node --watch server/src/index.js",
+    "dev:api": "node --env-file-if-exists=.env --watch server/src/index.js",
     "dev:web": "vite",
     "build": "tsc --noEmit && vite build",
     "preview": "vite preview",
-    "start": "cross-env NODE_ENV=production node server/src/index.js",
-    "seed": "node server/src/seed.js",
-    "test:api": "node server/tests/api.test.js"
+    "start": "cross-env NODE_ENV=production node --env-file-if-exists=.env server/src/index.js",
+    "seed": "node --env-file-if-exists=.env server/src/seed.js",
+    "test:api": "node --env-file-if-exists=.env server/tests/api.test.js"
   },
   "dependencies": {
     "@fontsource-variable/inter": "^5.1.0",

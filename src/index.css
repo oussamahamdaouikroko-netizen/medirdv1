@@ -1,0 +1,153 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+@layer base {
+  :root {
+    --background: 210 40% 98%;
+    --foreground: 222 47% 10%;
+    --card: 0 0% 100%;
+    --card-foreground: 222 47% 10%;
+    --popover: 0 0% 100%;
+    --popover-foreground: 222 47% 10%;
+    --primary: 217 91% 56%;
+    --primary-foreground: 210 40% 98%;
+    --secondary: 186 100% 95%;
+    --secondary-foreground: 188 92% 26%;
+    --muted: 210 40% 96%;
+    --muted-foreground: 215 16% 47%;
+    --accent: 172 66% 95%;
+    --accent-foreground: 173 80% 20%;
+    --destructive: 0 72% 51%;
+    --destructive-foreground: 210 40% 98%;
+    --success: 152 56% 38%;
+    --success-foreground: 0 0% 100%;
+    --warning: 38 92% 50%;
+    --warning-foreground: 24 45% 15%;
+    --border: 214 32% 91%;
+    --input: 214 32% 89%;
+    --ring: 217 91% 56%;
+    --radius: 0.875rem;
+  }
+
+  .dark {
+    --background: 222 47% 7%;
+    --foreground: 210 40% 98%;
+    --card: 222 43% 11%;
+    --card-foreground: 210 40% 98%;
+    --popover: 222 43% 11%;
+    --popover-foreground: 210 40% 98%;
+    --primary: 217 91% 65%;
+    --primary-foreground: 222 47% 10%;
+    --secondary: 188 60% 16%;
+    --secondary-foreground: 186 100% 86%;
+    --muted: 220 30% 17%;
+    --muted-foreground: 215 20% 65%;
+    --accent: 172 40% 16%;
+    --accent-foreground: 172 70% 85%;
+    --destructive: 0 63% 45%;
+    --destructive-foreground: 210 40% 98%;
+    --success: 152 46% 45%;
+    --success-foreground: 152 60% 8%;
+    --warning: 38 92% 55%;
+    --warning-foreground: 24 45% 12%;
+    --border: 220 26% 20%;
+    --input: 220 26% 24%;
+    --ring: 217 91% 65%;
+  }
+
+  * {
+    @apply border-border;
+  }
+
+  html {
+    scroll-behavior: smooth;
+    -webkit-tap-highlight-color: transparent;
+  }
+
+  body {
+    @apply bg-background text-foreground antialiased;
+    text-rendering: optimizeLegibility;
+  }
+
+  /* Arabic typography — applied when <html lang="ar"> */
+  html[lang='ar'] {
+    font-family: 'Cairo', 'Inter Variable', system-ui, sans-serif;
+  }
+  html[lang='ar'] .tracking-tight {
+    letter-spacing: 0 !important;
+  }
+
+  ::selection {
+    @apply bg-primary/20;
+  }
+
+  /* Elegant, slim scrollbars */
+  ::-webkit-scrollbar {
+    width: 10px;
+    height: 10px;
+  }
+  ::-webkit-scrollbar-track {
+    background: transparent;
+  }
+  ::-webkit-scrollbar-thumb {
+    background: hsl(var(--muted-foreground) / 0.25);
+    border-radius: 999px;
+    border: 2px solid transparent;
+    background-clip: content-box;
+  }
+  ::-webkit-scrollbar-thumb:hover {
+    background: hsl(var(--muted-foreground) / 0.45);
+    background-clip: content-box;
+  }
+}
+
+@layer components {
+  .container-page {
+    @apply mx-auto w-full max-w-7xl px-4 sm:px-6 lg:px-8;
+  }
+
+  .glass {
+    @apply bg-white/80 backdrop-blur-xl dark:bg-[#0b1220]/80;
+  }
+
+  .text-gradient {
+    @apply bg-gradient-to-r from-brand-700 via-brand-500 to-turquoise-500 bg-clip-text text-transparent;
+  }
+
+  .card-hover {
+    @apply transition-all duration-300 hover:-translate-y-0.5 hover:shadow-lift;
+  }
+
+  .focus-ring {
+    @apply focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background;
+  }
+
+  .skeleton {
+    @apply relative overflow-hidden bg-muted;
+  }
+  .skeleton::after {
+    @apply absolute inset-0 -translate-x-full animate-shimmer bg-gradient-to-r from-transparent via-white/60 to-transparent dark:via-white/10;
+    content: '';
+  }
+}
+
+@layer utilities {
+  .rtl-flip {
+    transform: scaleX(-1);
+  }
+  html[dir='rtl'] .rtl-flip {
+    transform: none;
+  }
+  .safe-bottom {
+    padding-bottom: env(safe-area-inset-bottom);
+  }
+}
+
+/* Subtle animated backdrop for auth pages */
+.auth-backdrop {
+  background:
+    radial-gradient(60% 50% at 20% 10%, rgb(29 102 240 / 0.14), transparent 60%),
+    radial-gradient(50% 40% at 85% 20%, rgb(6 192 174 / 0.12), transparent 60%),
+    radial-gradient(45% 45% at 70% 90%, rgb(29 102 240 / 0.1), transparent 65%);
+}

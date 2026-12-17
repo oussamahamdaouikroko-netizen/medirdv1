@@ -4,6 +4,7 @@ import { get, all, run, tx, notify } from '../db.js';
 import { asyncH, fail, validate, validators, algiersNow, rateLimit } from '../lib.js';
 import { requireAuth, requireRole, assertAppointmentAccess } from '../middleware.js';
 import { assertSlotBookable, assertNoPatientOverlap } from '../availability.js';
+import { assertWithinBookingWindow } from '../booking-window.js';
 
 const router = Router();
 const ACTIVE = "('pending','confirmed','reschedule_requested')";
@@ -95,6 +96,7 @@ router.post(
     }
 
     const created = tx(() => {
+      assertWithinBookingWindow(body.startTime);
       const { startIso, endIso } = assertSlotBookable(doctorId, body.startTime);
       assertNoPatientOverlap(req.user.id, startIso, endIso);
       const r = run(
@@ -199,6 +201,7 @@ router.post(
 
     tx(() => {
       // Validate the proposed slot without occupying it yet.
+      assertWithinBookingWindow(body.startTime);
       const { endIso } = assertSlotBookable(row.doctor_id, body.startTime, { excludeAppointmentId: row.id });
       assertNoPatientOverlap(req.user.id, body.startTime, endIso, { excludeAppointmentId: row.id });
       run(
