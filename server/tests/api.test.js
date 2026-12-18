@@ -169,10 +169,9 @@ async function main() {
   await test('patient books an appointment (201)', async () => {
     const list = await api('/api/doctors?specialty=Cardiologist&verified=1');
     doctorId = list.json.items[0].id;
-    const date = new Date(Date.now() + 2 * 86400000).toISOString().slice(0, 10);
-    const slots = await api(`/api/doctors/${doctorId}/slots?date=${date}`);
-    slot = slots.json.slots.find((s) => s.available);
-    assert.ok(slot, 'expected an available slot');
+    const slots = await api(`/api/doctors/${doctorId}/slots?days=30`);
+    slot = slots.json.days.flatMap((day) => day.slots).find((s) => s.available);
+    assert.ok(slot, 'expected an available slot within the booking window');
     const r = await api('/api/appointments', {
       method: 'POST',
       token: patient.token,
