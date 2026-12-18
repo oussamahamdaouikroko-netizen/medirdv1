@@ -12,7 +12,7 @@ import { Button, Input, Label, Card, Textarea } from '@/components/ui/primitives
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/overlays';
 import { WILAYAS, communesOf } from '@/data/algeria';
 import { SPECIALTIES } from '@/data/specialties';
-import { isPhoneDZ, cn } from '@/lib/utils';
+import { isPhoneDZ, cn, safeLocalRedirect } from '@/lib/utils';
 
 export function RegisterPatient() {
   return <RegisterFlow mode="patient" />;
@@ -58,7 +58,7 @@ function RegisterFlow({ mode }: { mode: 'patient' | 'doctor' }) {
 
   if (user) {
     const home = user.role === 'admin' ? '/admin' : user.role === 'doctor' ? '/doctor' : '/patient';
-    return <Navigate to={next || home} replace />;
+    return <Navigate to={safeLocalRedirect(next, home)} replace />;
   }
 
   const validateBasics = () => {
@@ -111,7 +111,7 @@ function RegisterFlow({ mode }: { mode: 'patient' | 'doctor' }) {
       }
       const u = await register(payload as any);
       toast({ variant: 'success', title: t('nav.register'), description: `${u.firstName} ${u.lastName}` });
-      navigate(mode === 'doctor' ? '/doctor/availability' : next || '/patient', { replace: true });
+      navigate(mode === 'doctor' ? '/doctor/availability' : safeLocalRedirect(next, '/patient'), { replace: true });
     } catch (e) {
       if (e instanceof ApiError) {
         if (e.code === 'VALIDATION') setServerError(t('err.VALIDATION'));

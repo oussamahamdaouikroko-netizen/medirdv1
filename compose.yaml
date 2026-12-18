@@ -1,0 +1,62 @@
+services:
+  medirdv:
+    build: .
+    restart: unless-stopped
+    init: true
+    environment:
+      NODE_ENV: production
+      PORT: "8787"
+      DATABASE_PATH: /data/medirdv.db
+      JWT_SECRET_FILE: /run/secrets/jwt_secret
+      TRUST_PROXY: "1"
+      CORS_ORIGINS: ${CORS_ORIGINS:-}
+    expose:
+      - "8787"
+    volumes:
+      - medirdv-data:/data
+    secrets:
+      - jwt_secret
+    read_only: true
+    tmpfs:
+      - /tmp
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+    healthcheck:
+      test:
+        - CMD
+        - node
+        - -e
+        - "fetch('http://127.0.0.1:8787/api/health').then(r => { if (!r.ok) process.exit(1); }).catch(() => process.exit(1))"
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 15s
+
+  caddy:
+    image: caddy:2-alpine
+    restart: unless-stopped
+    init: true
+    environment:
+      DOMAIN: ${DOMAIN:?Set DOMAIN to a DNS name pointing to this host}
+    ports:
+      - "80:80"
+      - "443:443"
+      - "443:443/udp"
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy-data:/data
+      - caddy-config:/config
+    depends_on:
+      medirdv:
+        condition: service_healthy
+
+volumes:
+  medirdv-data:
+  caddy-data:
+  caddy-config:
+
+secrets:
+  jwt_secret:
+    file: ${JWT_SECRET_FILE:?Set JWT_SECRET_FILE to a protected host file outside this repository}

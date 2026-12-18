@@ -5,6 +5,21 @@ export function cn(...inputs: ClassValue[]) {
   return twMerge(clsx(inputs));
 }
 
+/** Resolve a redirect query only when it remains on this origin. */
+export function safeLocalRedirect(destination: string | null | undefined, fallback: string): string {
+  const candidate = destination?.trim();
+  if (!candidate || !candidate.startsWith('/') || candidate.startsWith('//')) return fallback;
+
+  try {
+    const origin = window.location.origin;
+    const target = new URL(candidate, origin);
+    if (target.origin !== origin) return fallback;
+    return `${target.pathname}${target.search}${target.hash}`;
+  } catch {
+    return fallback;
+  }
+}
+
 /* ── Timezone-aware formatting (Africa/Algiers) ─────────────────────────── */
 const TZ = 'Africa/Algiers';
 

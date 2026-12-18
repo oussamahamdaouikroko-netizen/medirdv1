@@ -2,13 +2,17 @@
 
 ## Automated results
 
-The current API suite completed with **39 passed, 0 failed** (`npm run test:api`) against the local Express API and a disposable seeded database. The suite exercises registration/login, refresh-token rotation and replay revocation, phone validation, doctor search/profile/slots, appointment creation, configured booking-window enforcement (including the 30-day cap), double-booking and patient-overlap rejection, out-of-hours rejection, doctor status changes, rescheduling approval, cancellation, RBAC/ownership, admin platform-setting round trips, verification/monitoring, stats, availability validation, notifications, favorites, contact submission, profile validation and rate limiting.
+The current API suite completed with **41 passed, 0 failed** (`npm run test:api`) against the local Express API and a disposable seeded database. In addition to the existing registration/login, refresh-token rotation, booking-window, double-booking, rescheduling, cancellation, RBAC/ownership, admin, availability, notification and rate-limit coverage, it verifies that doctor registration accepts blank optional practice fields and that suspending an account immediately blocks an already-issued access token.
 
 Frontend verification completed with:
 
 - `npx tsc --noEmit` — passed.
 - `npm run build` — passed (Vite production build).
-- HTTP smoke checks — Vite app returned HTTP 200, API health returned HTTP 200, doctor directory returned data, and the Vite preview host was accepted after allowlist configuration.
+- HTTP smoke checks — production SPA returned HTTP 200, API health returned HTTP 200, and the app's CSP, X-Frame-Options, nosniff and Referrer-Policy headers were present. Caddy/HSTS was not runtime-tested because Docker/Podman is unavailable.
+
+### One-off real-browser QA
+
+A headless Chromium/Playwright run against the production build and a disposable seeded SQLite database covered patient and doctor registration, login/logout, public doctor search/profile, booking and cancellation, patient/doctor/admin dashboards, role denial, suspended-session expiry, direct nested-route refresh, French/English/Arabic switching, Arabic RTL, and mobile layouts at 390 px. It found and fixed: a CSP-blocked inline appearance script, dropdown content being discarded, and doctor registration rejecting blank optional practice fields. The production build was rechecked; the selected browser flows passed after those fixes. The temporary browser runner was not added as a project dependency or CI suite.
 
 The production build emitted a large shared JavaScript entry and Recharts chunk; page-level lazy loading is enabled. Consider finer vendor chunking if further first-load reduction is needed.
 
@@ -52,4 +56,4 @@ A browser-based E2E runner is not included. Before a production release, manuall
 - [ ] Confirm public maintenance notice is visible when enabled and settings are admin-only.
 - [ ] Confirm production cookie `Secure`, strong JWT secret, persistent DB and backup restoration.
 
-The checklist above is recommended manual work, not claimed as already automated or completed. No critical API booking/security test failed in the current suite; a real-browser cross-device/RTL QA pass remains a release gate.
+The checklist above remains follow-up manual work; the one-off browser session covered the selected paths listed above, not the complete matrix. No critical API booking/security test failed. Full 360/768 px, device, screen-reader, reduced-motion and detailed RTL QA remain release gates.

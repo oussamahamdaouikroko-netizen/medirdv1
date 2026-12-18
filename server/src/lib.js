@@ -1,11 +1,29 @@
 // Medirdv API — shared helpers: time (Africa/Algiers), JWT, validation, rate limiting.
 import jwt from 'jsonwebtoken';
 import crypto from 'node:crypto';
+import { readFileSync } from 'node:fs';
 
 const DEV_SECRET = 'medirdv-dev-secret-change-me-32chars!';
-const SECRET = process.env.JWT_SECRET || DEV_SECRET;
-if (process.env.NODE_ENV === 'production' && (!process.env.JWT_SECRET || SECRET === DEV_SECRET)) {
-  console.error('[medirdv] FATAL: JWT_SECRET must be set to a strong value in production.');
+const EXAMPLE_SECRET = 'change-me-in-production-32chars-min';
+const envSecret = (process.env.JWT_SECRET || '').trim();
+let fileSecret = '';
+if (process.env.JWT_SECRET_FILE) {
+  try {
+    fileSecret = readFileSync(process.env.JWT_SECRET_FILE, 'utf8').trim();
+  } catch {
+    console.error('[medirdv] FATAL: JWT_SECRET_FILE is set but cannot be read.');
+    process.exit(1);
+  }
+}
+const configuredSecret = envSecret || fileSecret;
+const SECRET = configuredSecret || DEV_SECRET;
+const weakProductionSecret =
+  !configuredSecret ||
+  Buffer.byteLength(configuredSecret, 'utf8') < 32 ||
+  configuredSecret === DEV_SECRET ||
+  configuredSecret === EXAMPLE_SECRET;
+if (process.env.NODE_ENV === 'production' && weakProductionSecret) {
+  console.error('[medirdv] FATAL: production requires a unique JWT secret of at least 32 bytes.');
   process.exit(1);
 }
 

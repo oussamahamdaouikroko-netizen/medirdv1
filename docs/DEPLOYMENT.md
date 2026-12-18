@@ -1,78 +1,94 @@
-# Setup and deployment
+# Production deployment
 
-## Environment variables
+This application is a Node.js 22+ Express API, a static Vite frontend, and a local SQLite database. The production server serves both the API and the built SPA from one origin, so a single Linux VM or a container host with persistent storage is the simplest supported deployment model. GitHub Pages, static-only hosting, and ephemeral/serverless filesystems are not compatible with the SQLite backend.
 
-Copy `.env.example` to `.env` for local development. Node 22 loads it via `--env-file-if-exists`; existing process environment values take precedence.
+## Recommended free/low-cost path
 
-| Variable | Default | Purpose |
-| --- | --- | --- |
-| `PORT` | `8787` | Express listen port. Bind address is `0.0.0.0`. |
-| `JWT_SECRET` | development-only fallback | Secret for signing tokens. Set a unique, random secret for production; the server refuses the default in production. |
-| `ACCESS_TOKEN_TTL` | `900` | Access-token lifetime in seconds (15 minutes). |
-| `REFRESH_TOKEN_TTL` | `604800` | Refresh-token lifetime in seconds (7 days). |
-| `DATABASE_PATH` | `./server/data/medirdv.db` | SQLite file path. The parent directory is created automatically. Keep this on persistent storage. |
-| `CORS_ORIGINS` | empty | Comma-separated allowed origins only if the API is intentionally cross-origin. Same-origin deployment needs no CORS entry. |
-| `NODE_ENV` | `development` | Production startup sets this to `production`; it enables secure cookies and secret validation. |
+**Best-fit no-cost candidate to evaluate first: Oracle Cloud Infrastructure (OCI) Always Free Linux VM.** OCI currently documents up to 2 OCPUs/12 GB RAM of Ampere A1 capacity and 200 GB of combined boot/block-volume storage in the Always Free allowance; this is enough to run the Node 22 container, SQLite volume and TLS proxy on one host. The VM + block-volume model is materially better suited to this app than static-only or ephemeral serverless/free PaaS offerings. See [OCI Always Free resources](https://docs.oracle.com/en-us/iaas/Content/FreeTier/freetier_topic-Always_Free_Resources.htm).
 
-Generate a secret out of band, for example with `openssl rand -base64 48`. Do not commit `.env`, put a secret in frontend code, or paste credentials into source control.
+Treat OCI as a **prototype/pilot option, not a production guarantee**: compute may be unavailable in the selected home region, idle Always Free instances may be reclaimed, quotas/account eligibility can change, and the free tier is not an uptime, backup, privacy or compliance commitment. This repository has no OCI-specific config and no cloud account was provisioned. Confirm the current quota and terms in the target account, use an ARM64-compatible Ubuntu image, and check image/Compose compatibility before setup. Other hosts are only comparable if they provide a continuously running Node process and a persistent writable volume; static hosting (including GitHub Pages) and ephemeral filesystems are not suitable for SQLite.
 
-## Local setup
+### OCI Always Free VM provisioning notes
 
-```sh
-cp .env.example .env
-npm ci
-npm run seed
-npm run dev
-```
+1. In OCI, select a home region with available Always Free A1 capacity. Create a **VM.Standard.A1.Flex** instance with an ARM64 Ubuntu image; choose 1 OCPU/6 GB for a small pilot or up to the documented free 2 OCPUs/12 GB. Check the Always Free-eligible label and account limits before creating the VM. Keep the boot/block volume when changing or recreating instances, and enable volume backups.
+2. Assign a public IP and configure the VCN security list/network security group and host firewall: allow TCP 22 only from your admin IP; allow TCP 80/443 publicly; optionally allow UDP 443 for HTTP/3. Do not publish the API's 8787 port. Point the chosen DNS A/AAAA record at the VM.
+3. SSH to Ubuntu and install Docker Engine plus the Compose plugin from its maintained ARM64 Ubuntu packages (or Docker's official Ubuntu repository). Verify with `sudo docker version` and `sudo docker compose version`. Clone this repository and check out the reviewed, approved commit; do not deploy an unreviewed branch tip. The `medirdv-data` named volume survives app-container replacement and host reboot while the VM's Docker storage/boot volume is preserved; configure off-host database backups as well.
+4. Follow the remaining compose steps below, then verify HTTPS health, registration/login, the dashboards and backup/restore procedures. Stop if the Always Free eligibility label or quota is absent; do not proceed under an assumption of zero cost.
 
-- Vite: `http://localhost:5173`
-- API: `http://localhost:8787`
-- Health: `http://localhost:8787/api/health`
+**For production patient/health data:** prefer a maintained, backed-up VM or a supported managed database/service with a documented privacy and retention agreement. Before launch, the operator must assess the health-data rules applicable to the deployment jurisdiction, configure encrypted backups and test restoration, monitoring and incident response.
 
-To use a disposable test database, start the API with environment overrides and run tests against that port:
+## Included container setup
 
-```sh
-DATABASE_PATH=./server/data/test-medirdv.db PORT=8788 npm run seed
-DATABASE_PATH=./server/data/test-medirdv.db PORT=8788 npm run dev:api
-# In another shell
-PORT=8788 npm run test:api
-```
+The repository contains a multi-stage `Dockerfile`, `compose.yaml`, and `Caddyfile` for a single-host deployment. Docker/Compose or a compatible OCI runtime is required. The API container runs unprivileged, read-only except `/tmp` and the persistent `/data` volume, and drops Linux capabilities. Caddy terminates TLS and reverse-proxies the app. A persistent Docker volume stores SQLite.
 
-`npm run test:api` is a client suite and expects the API to be running. It writes users, appointments and a contact message, so keep it away from production data.
+1. Provision a Linux host with Docker Engine and the Compose plugin. Point a DNS A/AAAA record for the chosen hostname at the host. Permit inbound TCP 80 and 443 (and UDP 443 if HTTP/3 is desired).
+2. Clone this repository and check out the reviewed release/branch. Do not copy `.env` into the image or commit production secrets.
+3. Create a protected JWT secret file **outside the checkout** (the host must make it readable to the container's unprivileged UID 1000):
 
-## Production build and single-host deployment
+   ```sh
+   sudo install -d -m 0700 /etc/medirdv
+   sudo sh -c 'umask 077; openssl rand -base64 48 > /etc/medirdv/jwt_secret'
+   sudo chown 1000:1000 /etc/medirdv/jwt_secret
+   sudo chmod 0400 /etc/medirdv/jwt_secret
+   ```
 
-Use Node.js 22+ on a host/container with a persistent writable volume. There are no required paid or external runtime services.
+   Never put the actual secret in chat, Git, shell history, the Compose file, or build arguments. Back it up only through an approved secret-management process. Rotating it invalidates existing access and refresh tokens.
+4. Set non-secret deployment variables in the host environment or a host-only `.env` file next to `compose.yaml` (not committed):
+
+   ```dotenv
+   DOMAIN=appointments.example.org
+   CORS_ORIGINS=https://appointments.example.org
+   JWT_SECRET_FILE=/etc/medirdv/jwt_secret
+   ```
+
+   `CORS_ORIGINS` is a comma-separated allowlist. If the frontend is served from this same origin, no separate CORS origin is normally needed; include only trusted origins that truly call the API cross-origin. Do not use `*` with credentials.
+5. Build and start the stack:
+
+   ```sh
+   docker compose build --pull
+   docker compose up -d
+   docker compose ps
+   docker compose logs --tail=100 medirdv caddy
+   ```
+
+   Caddy obtains and renews TLS automatically after public DNS and firewall routing are correct. Check `https://$DOMAIN/api/health`, the login/registration flows, and the host's resource/storage alerts.
+6. Create the initial admin **once**, only after the API is healthy and before public launch. Generate a unique password (at least 16 characters) into a temporary protected host file outside the repository, and set `BOOTSTRAP_ADMIN_PASSWORD_FILE` to its absolute path along with `BOOTSTRAP_ADMIN_EMAIL`, `BOOTSTRAP_ADMIN_FIRST_NAME`, and `BOOTSTRAP_ADMIN_LAST_NAME`. Run the one-off command in the app container, then remove the temporary file and unset the variables immediately:
+
+   ```sh
+   docker compose run --rm \
+     -e BOOTSTRAP_ADMIN_EMAIL='admin@example.org' \
+     -e BOOTSTRAP_ADMIN_FIRST_NAME='Site' \
+     -e BOOTSTRAP_ADMIN_LAST_NAME='Administrator' \
+     -e BOOTSTRAP_ADMIN_PASSWORD_FILE='/run/bootstrap/admin_password' \
+     --volume /etc/medirdv/admin_password:/run/bootstrap/admin_password:ro \
+     medirdv npm run admin:bootstrap
+   ```
+
+   Restrict the temporary password file to the container's UID 1000, mode `0400`; do not use a password on the command line. The bootstrap command refuses to create another admin if one already exists, does not create demo users, and does not print the password. Remove the temporary file immediately after the command succeeds. Sign in, rotate to a unique operational password if policy requires, and secure the administrator mailbox.
+7. Keep `medirdv-data` persistent. Arrange encrypted off-host backups of the SQLite database, WAL files as appropriate, and relevant secret material using an application-consistent procedure. Backups must be access-controlled and restoration-tested. Do not run concurrent app instances against a local SQLite file or put it on an unreliable network filesystem.
+
+## Environment and operations
+
+- `NODE_ENV` is set to `production` by the production start script before application modules load. Production requires `JWT_SECRET` or `JWT_SECRET_FILE`, resolving to a unique secret of at least 32 bytes. The example and development fallback secrets are rejected.
+- `DATABASE_PATH` defaults to the repository's server data location in development; production Compose sets it to `/data/medirdv.db` on the persistent volume.
+- `PORT` defaults to `8787`; `HOST` defaults to `0.0.0.0`.
+- `CORS_ORIGINS` optionally lists allowed browser origins separated by commas. Keep the allowlist exact.
+- Express sets a restrictive Content Security Policy and standard response headers; Caddy adds HSTS over HTTPS. If replacing Caddy, preserve HTTPS, HSTS and safe forwarding-header behavior at the new edge proxy.
+- The included Compose stack sets `TRUST_PROXY=1` for its single directly connected Caddy hop; the API port is internal-only (not published on the host). Keep it that way. If you change the proxy topology, recalculate the trusted-hop setting and ensure the outer proxy replaces untrusted forwarding headers before enabling proxy trust.
+- `npm run admin:bootstrap` is an explicitly guarded, one-time operation. It needs `BOOTSTRAP_ADMIN_EMAIL`, `BOOTSTRAP_ADMIN_FIRST_NAME`, `BOOTSTRAP_ADMIN_LAST_NAME`, and `BOOTSTRAP_ADMIN_PASSWORD_FILE`; never supply the password as an environment value.
+- `npm run seed` is for development/demo data only; do not run it against production patient data.
+
+## Local verification
 
 ```sh
 npm ci
 npm run build
-# Set secure environment variables in the host's secret manager/environment.
-NODE_ENV=production PORT=8787 \
-  JWT_SECRET='a-long-random-value-from-your-secret-manager' \
-  DATABASE_PATH=/var/lib/medirdv/medirdv.db \
-  npm start
+npm run test:security
+DATABASE_PATH=/tmp/medirdv-test.db PORT=8788 npm run seed
+DATABASE_PATH=/tmp/medirdv-test.db PORT=8788 npm run dev:api
+# In another shell:
+PORT=8788 npm run test:api
+npm audit
 ```
 
-`npm start` builds no frontend; run `npm run build` first. Express serves `dist/` and the SPA fallback and then serves `/api` routes. Put a TLS reverse proxy (Caddy, Nginx, or a platform equivalent) in front, terminate HTTPS there, and forward requests to the Node port. Keep the API port private to the proxy where possible.
-
-For an initial production database, provision a new file and run `npm run seed` only if you intentionally want sample/demo users. The seed script does nothing when users already exist. Do not expose seed credentials in a real system; create a fresh admin through a controlled operational process or remove seeded demo data before launch.
-
-## Persistence, backup and scaling
-
-- Persist the whole `DATABASE_PATH` volume across restarts. SQLite is configured for WAL mode; do not copy only the main `.db` file while the database is actively writing. Use a SQLite-aware backup tool or stop the service before a file-level backup.
-- Test a restore procedure before production and encrypt backups at rest.
-- Run one API process against a given database file. Do not put the SQLite file on an arbitrary shared network filesystem or run multiple hosts against the same file.
-- The included rate limiter is in-memory and resets on process restart; use an edge/proxy limiter or a shared limiter before scaling to multiple API instances.
-
-## Release checklist
-
-1. Set `NODE_ENV=production` and a unique high-entropy `JWT_SECRET`.
-2. Remove seeded sample data and rotate all demo credentials.
-3. Serve only over HTTPS; confirm refresh cookies have `Secure` set.
-4. Set exact `CORS_ORIGINS` only if serving cross-origin; prefer same origin.
-5. Configure persistent storage, backups, restore drill, log retention and alerting.
-6. Run `npm run build`, `npm run test:api` against a disposable DB and the [manual QA checklist](TESTING.md).
-7. Review [limitations](LIMITATIONS.md), especially payment, WhatsApp, uploads and notification delivery.
-
-This repo includes a self-hostable production build. It has not been deployed to a public production domain in this work session; the Arena preview is a development environment, not a production deployment.
+`npm run test:api` is a client suite and requires the API to be running; point the server at a fresh disposable database, never production data. Also validate the production start/healthcheck and Compose configuration in a Docker-enabled environment before deployment.

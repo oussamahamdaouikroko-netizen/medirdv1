@@ -88,13 +88,13 @@ router.post(
     if (role === 'doctor') {
       extra = validate(b, {
         specialty: [(s) => typeof s === 'string' && s.length >= 3 && s.length <= 80, 'Specialty is required.'],
-        degree: [(s) => typeof s !== 'string' || s.length <= 120, 'Invalid degree.'],
-        yearsExperience: [(n) => n === undefined || validators.int(Number(n), 0, 60), 'Experience must be 0–60 years.'],
-        clinicName: [(s) => typeof s !== 'string' || s.length <= 120, 'Invalid clinic name.'],
-        address: [(s) => typeof s !== 'string' || s.length <= 200, 'Invalid address.'],
-        price: [(n) => n === undefined || validators.int(Number(n), 0, 100000), 'Invalid consultation fee.'],
-        whatsapp: [(s) => typeof s !== 'string' || validators.phoneDZ(s), 'Invalid WhatsApp number.'],
-        bio: [(s) => typeof s !== 'string' || s.length <= 2000, 'Bio is too long.'],
+        degree: [(s) => typeof s !== 'string' || s.length <= 120, 'Invalid degree.', true],
+        yearsExperience: [(n) => n === undefined || validators.int(Number(n), 0, 60), 'Experience must be 0–60 years.', true],
+        clinicName: [(s) => typeof s !== 'string' || s.length <= 120, 'Invalid clinic name.', true],
+        address: [(s) => typeof s !== 'string' || s.length <= 200, 'Invalid address.', true],
+        price: [(n) => n === undefined || validators.int(Number(n), 0, 100000), 'Invalid consultation fee.', true],
+        whatsapp: [(s) => typeof s !== 'string' || validators.phoneDZ(s), 'Invalid WhatsApp number.', true],
+        bio: [(s) => typeof s !== 'string' || s.length <= 2000, 'Bio is too long.', true],
       });
     }
 

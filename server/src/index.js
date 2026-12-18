@@ -18,12 +18,20 @@ const app = express();
 const PORT = Number(process.env.PORT || 8787);
 
 app.disable('x-powered-by');
+// Trust only the directly connected reverse proxy when explicitly configured.
+// The production Compose stack uses one proxy hop (Caddy); do not expose the app
+// port publicly when enabling this or client-supplied forwarding headers can spoof IPs.
+app.set('trust proxy', process.env.TRUST_PROXY === '1' ? 1 : false);
 app.use(express.json({ limit: '1mb' }));
 
 /* ── Security headers & optional CORS ───────────────────────────────────── */
 app.use((req, res, next) => {
   res.setHeader('X-Content-Type-Options', 'nosniff');
   res.setHeader('X-Frame-Options', 'DENY');
+  res.setHeader(
+    'Content-Security-Policy',
+    "default-src 'self'; base-uri 'self'; object-src 'none'; frame-ancestors 'none'; form-action 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: https:; font-src 'self' data:; connect-src 'self'",
+  );
   res.setHeader('Referrer-Policy', 'strict-origin-when-cross-origin');
   res.setHeader('Permissions-Policy', 'camera=(), microphone=(), geolocation=()');
   const origins = (process.env.CORS_ORIGINS || '').split(',').map((s) => s.trim()).filter(Boolean);

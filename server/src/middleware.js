@@ -1,5 +1,6 @@
 // Authentication & role-based authorization middleware.
 import { verifyAccessToken, fail } from './lib.js';
+import { get } from './db.js';
 
 export function requireAuth(req, _res, next) {
   const header = req.headers.authorization || '';
@@ -7,7 +8,13 @@ export function requireAuth(req, _res, next) {
   if (!token) return next(fail(401, 'UNAUTHENTICATED', 'Authentication required.'));
   try {
     const payload = verifyAccessToken(token);
-    req.user = { id: Number(payload.sub), role: payload.role, email: payload.email };
+    const id = Number(payload.sub);
+    if (!Number.isSafeInteger(id) || id < 1) throw new Error('Invalid subject.');
+    const account = get('SELECT email, role, status FROM users WHERE id = ?', id);
+    if (!account || account.status !== 'active' || account.role !== payload.role) {
+      return next(fail(401, 'INVALID_TOKEN', 'Your session has expired, please sign in again.'));
+    }
+    req.user = { id, role: account.role, email: account.email };
     next();
   } catch {
     next(fail(401, 'INVALID_TOKEN', 'Your session has expired, please sign in again.'));

@@ -81,6 +81,7 @@ export function DropdownMenuContent({
   className,
   sideOffset = 6,
   align = 'end',
+  children,
   ...props
 }: React.ComponentPropsWithoutRef<typeof DropdownPrimitive.Content>) {
   return (
@@ -100,7 +101,9 @@ export function DropdownMenuContent({
             'z-50 min-w-[10rem] overflow-hidden rounded-xl border bg-popover p-1 text-popover-foreground shadow-lift',
             className,
           )}
-        />
+        >
+          {children}
+        </motion.div>
       </DropdownPrimitive.Content>
     </DropdownPrimitive.Portal>
   );

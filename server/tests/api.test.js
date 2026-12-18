@@ -74,6 +74,23 @@ async function main() {
     patient = { token: r.json.accessToken, cookie: cookieFrom(r.setCookie), user: r.json.user };
   });
 
+  await test('doctor registration accepts empty optional practice fields and creates a schedule', async () => {
+    const r = await api('/api/auth/register', {
+      method: 'POST',
+      body: {
+        role: 'doctor', email: `test.doctor.${Date.now()}@test.dz`, password: 'Test1234!',
+        firstName: 'Test', lastName: 'Doctor', phone: '0550123458', wilaya: '05',
+        specialty: 'Cardiologist', degree: '', yearsExperience: 5, clinicName: '',
+        address: '', price: 3000, whatsapp: '', bio: '',
+      },
+    });
+    assert.equal(r.status, 201, JSON.stringify(r.json));
+    assert.equal(r.json.user.role, 'doctor');
+    const availability = await api('/api/doctor/availability', { token: r.json.accessToken });
+    assert.equal(availability.status, 200);
+    assert.equal(availability.json.hours.length, 6);
+  });
+
   await test('rejects invalid Algerian phone number', async () => {
     const r = await api('/api/auth/register', {
       method: 'POST',
@@ -518,6 +535,20 @@ async function main() {
       if (r.status === 429) { limited = true; break; }
     }
     assert.ok(limited, 'expected a 429 after repeated attempts');
+  });
+
+  await test('suspending a patient blocks an already-issued access token', async () => {
+    const id = patient.user.id;
+    const suspended = await api(`/api/admin/users/${id}/status`, {
+      method: 'PATCH', token: admin.token, body: { status: 'suspended' },
+    });
+    assert.equal(suspended.status, 200);
+    const blocked = await api('/api/me', { token: patient.token });
+    assert.equal(blocked.status, 401);
+    const restored = await api(`/api/admin/users/${id}/status`, {
+      method: 'PATCH', token: admin.token, body: { status: 'active' },
+    });
+    assert.equal(restored.status, 200);
   });
 
   console.log(`\n${passed} passed, ${failed} failed\n`);

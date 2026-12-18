@@ -43,7 +43,7 @@ Open `http://localhost:5173`. The server uses the `.env` file through Node's bui
 | Verified doctor | `amina.belkacem@medirdv.dz` | `Doctor123!` |
 | Pending doctor | `riad.kaci@medirdv.dz` | `Doctor123!` |
 
-The seed script creates sample profiles, working hours, reviews, notifications and appointments. Do not keep the demo credentials or seeded sample data in a real deployment.
+The seed script creates sample profiles, working hours, reviews, notifications and appointments for local development; it refuses to seed when `NODE_ENV=production`, and the production frontend omits the demo-login controls and credentials. Do not keep seeded sample data in a real deployment.
 
 ## Useful commands
 
@@ -53,7 +53,7 @@ npm run dev:api      # Express API with Node watch mode
 npm run dev:web      # Vite frontend
 npm run seed         # idempotently populate a fresh database
 npm run build        # TypeScript check + production Vite build
-npm start            # production API + dist/ SPA (requires production JWT_SECRET)
+npm start            # production API + dist/ SPA (requires JWT_SECRET or JWT_SECRET_FILE)
 npm run test:api     # API test client; requires the API already running
 ```
 

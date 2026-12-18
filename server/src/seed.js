@@ -3,6 +3,12 @@
 import bcrypt from 'bcryptjs';
 import db, { run, get, all, notify } from './db.js';
 
+if (process.env.NODE_ENV === 'production') {
+  console.error('[seed] refusing to create demo data in production.');
+  db.close();
+  process.exit(1);
+}
+
 if (get('SELECT COUNT(*) AS c FROM users').c > 0) {
   console.log('[seed] database already seeded — nothing to do.');
   process.exit(0);

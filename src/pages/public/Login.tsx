@@ -9,13 +9,13 @@ import { ApiError } from '@/lib/api';
 import { Logo } from '@/components/Logo';
 import { PageTransition } from '@/components/shared';
 import { Button, Input, Label, Card } from '@/components/ui/primitives';
-import { cn } from '@/lib/utils';
+import { cn, safeLocalRedirect } from '@/lib/utils';
 
-const DEMOS = [
+const DEMOS = import.meta.env.DEV ? [
   { key: 'auth.demoPatient', email: 'patient@medirdv.dz', password: 'Patient123!', role: 'patient' },
   { key: 'auth.demoDoctor', email: 'amina.belkacem@medirdv.dz', password: 'Doctor123!', role: 'doctor' },
   { key: 'auth.demoAdmin', email: 'admin@medirdv.dz', password: 'Admin123!', role: 'admin' },
-];
+] : [];
 
 export default function Login() {
   const { t } = useI18n();
@@ -33,7 +33,7 @@ export default function Login() {
 
   if (user) {
     const home = user.role === 'admin' ? '/admin' : user.role === 'doctor' ? '/doctor' : '/patient';
-    return <Navigate to={next || home} replace />;
+    return <Navigate to={safeLocalRedirect(next, home)} replace />;
   }
 
   const submit = async (e: React.FormEvent) => {
@@ -44,7 +44,7 @@ export default function Login() {
       const u = await login(email.trim(), password);
       toast({ variant: 'success', title: t('auth.loginTitle'), description: `${u.firstName} ${u.lastName}` });
       const home = u.role === 'admin' ? '/admin' : u.role === 'doctor' ? '/doctor' : '/patient';
-      navigate(next || home, { replace: true });
+      navigate(safeLocalRedirect(next, home), { replace: true });
     } catch (e2) {
       const msg = e2 instanceof ApiError ? (t(`err.${e2.code}`) !== `err.${e2.code}` ? t(`err.${e2.code}`) : e2.message) : t('err.INTERNAL');
       setError(msg);
@@ -144,26 +144,28 @@ export default function Login() {
               </Link>
             </p>
 
-            {/* Demo accounts */}
-            <div className="mt-6 rounded-xl border bg-muted/50 p-3.5">
-              <p className="mb-2 text-[11px] font-bold uppercase tracking-wider text-muted-foreground">{t('auth.demoTitle')}</p>
-              <div className="space-y-1.5">
-                {DEMOS.map((d) => (
-                  <button
-                    key={d.email}
-                    type="button"
-                    onClick={() => useDemo(d)}
-                    className="focus-ring flex w-full items-center justify-between gap-2 rounded-lg bg-card px-3 py-2 text-start shadow-sm transition-all hover:shadow-soft"
-                  >
-                    <span className="min-w-0">
-                      <span className="block truncate text-xs font-bold">{t(d.key)}</span>
-                      <span className="block truncate text-[11px] text-muted-foreground">{d.email}</span>
-                    </span>
-                    <span className="shrink-0 text-[11px] font-bold text-primary">{t('auth.useDemo')}</span>
-                  </button>
-                ))}
+            {/* Sample credentials are compiled/rendered only in local development. */}
+            {DEMOS.length > 0 && (
+              <div className="mt-6 rounded-xl border bg-muted/50 p-3.5">
+                <p className="mb-2 text-[11px] font-bold uppercase tracking-wider text-muted-foreground">{t('auth.demoTitle')}</p>
+                <div className="space-y-1.5">
+                  {DEMOS.map((d) => (
+                    <button
+                      key={d.email}
+                      type="button"
+                      onClick={() => useDemo(d)}
+                      className="focus-ring flex w-full items-center justify-between gap-2 rounded-lg bg-card px-3 py-2 text-start shadow-sm transition-all hover:shadow-soft"
+                    >
+                      <span className="min-w-0">
+                        <span className="block truncate text-xs font-bold">{t(d.key)}</span>
+                        <span className="block truncate text-[11px] text-muted-foreground">{d.email}</span>
+                      </span>
+                      <span className="shrink-0 text-[11px] font-bold text-primary">{t('auth.useDemo')}</span>
+                    </button>
+                  ))}
+                </div>
               </div>
-            </div>
+            )}
           </Card>
         </motion.div>
       </div>

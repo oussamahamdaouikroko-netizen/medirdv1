@@ -10,19 +10,7 @@
     />
     <meta name="theme-color" content="#1651dc" />
     <title>Medirdv — Doctor Appointments, Made Simple</title>
-    <script>
-      // Apply saved language direction before first paint to avoid flashes.
-      (function () {
-        try {
-          var lang = localStorage.getItem('medirdv.lang') || 'fr';
-          document.documentElement.lang = lang;
-          document.documentElement.dir = lang === 'ar' ? 'rtl' : 'ltr';
-          if (localStorage.getItem('medirdv.theme') === 'dark') {
-            document.documentElement.classList.add('dark');
-          }
-        } catch (e) {}
-      })();
-    </script>
+    <script src="/appearance-init.js"></script>
   </head>
   <body>
     <div id="root"></div>
