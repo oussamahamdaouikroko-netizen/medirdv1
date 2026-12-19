@@ -13,7 +13,10 @@
     "start": "node --env-file-if-exists=.env server/src/start.js",
     "seed": "node --env-file-if-exists=.env server/src/seed.js",
     "test:api": "node --env-file-if-exists=.env server/tests/api.test.js",
-    "test:security": "node --env-file-if-exists=.env server/tests/production-config.test.js",
+    "test:security": "node --env-file-if-exists=.env --test server/tests/production-config.test.js server/tests/bootstrap-admin.test.js",
+    "test:backup": "node --test server/tests/backup.test.js",
+    "backup:once": "node server/src/backup.js --once",
+    "backup:restore": "node server/src/restore.js",
     "admin:bootstrap": "node --env-file-if-exists=.env server/src/bootstrap-admin.js"
   },
   "dependencies": {

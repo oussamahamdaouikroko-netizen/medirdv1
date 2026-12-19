@@ -55,6 +55,8 @@ npm run seed         # idempotently populate a fresh database
 npm run build        # TypeScript check + production Vite build
 npm start            # production API + dist/ SPA (requires JWT_SECRET or JWT_SECRET_FILE)
 npm run test:api     # API test client; requires the API already running
+npm run test:security # production secret validation tests
+npm run test:backup  # synthetic encrypted backup/restore tests
 ```
 
 The API tests change the selected database. Use a disposable database when running them; see [Testing](docs/TESTING.md).
@@ -69,4 +71,4 @@ The API tests change the selected database. Use a disposable database when runni
 
 ## Important production notes
 
-Set a long random `JWT_SECRET`, use HTTPS, persist and back up the SQLite data directory, remove demo data, and use a single API instance per SQLite database. This repository provides a production build and self-hosting instructions; it is **not deployed to a public production domain**. Review all limitations and complete the manual QA checklist before launch.
+Set a unique production JWT secret, use HTTPS, persist SQLite, and use one API instance per database. Compose includes an encrypted backup worker, but its local backup directory is not off-host disaster recovery: keep the RSA private decryption key offline and configure monitored off-host replication plus a restore drill before patient data. This repository is **not deployed to a public production domain**; review OCI cost/capacity and complete the production release checklist before launch.

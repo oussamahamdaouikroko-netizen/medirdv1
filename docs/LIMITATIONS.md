@@ -22,7 +22,9 @@ This release is a working appointment platform with a development preview and se
 ## Operations and scale
 
 - SQLite is designed for one service instance and persistent local storage in this version. The in-memory rate limiter is not distributed and resets on restart. Use a shared database/limiter before multi-host scaling.
-- Configure production logs, monitoring, backups/restore, incident response and a controlled administrator-provisioning process in the hosting environment.
+- Compose now runs a scheduled encrypted backup worker and provides an authenticated restore CLI. It writes to a host-local directory by default; no off-host storage, replication credentials, monitoring integration or cloud restore drill is configured. The worker's SQLite snapshot briefly exists as plaintext on its bounded tmpfs; size that tmpfs and protect the host. Keep the RSA private key offline and retain prior keys across rotation.
+- The live SQLite file is not application-encrypted. Protect the host/volume, backups and decryption keys separately; the named Docker volume does not survive deletion/loss of its host or underlying disk.
+- Configure off-host backup upload, alerting, production logs, monitoring, incident response and a controlled administrator-provisioning process in the hosting environment.
 - The database migration system currently contains the initial schema migration. Future schema changes need versioned migrations and a tested backup/restore plan.
 - This session has not provisioned a public production domain or cloud account. The live Arena preview is temporary and not a production deployment.
 

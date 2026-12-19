@@ -4,11 +4,15 @@
 
 The current API suite completed with **41 passed, 0 failed** (`npm run test:api`) against the local Express API and a disposable seeded database. In addition to the existing registration/login, refresh-token rotation, booking-window, double-booking, rescheduling, cancellation, RBAC/ownership, admin, availability, notification and rate-limit coverage, it verifies that doctor registration accepts blank optional practice fields and that suspending an account immediately blocks an already-issued access token.
 
-Frontend verification completed with:
+Other local verification:
 
-- `npx tsc --noEmit` — passed.
-- `npm run build` — passed (Vite production build).
-- HTTP smoke checks — production SPA returned HTTP 200, API health returned HTTP 200, and the app's CSP, X-Frame-Options, nosniff and Referrer-Policy headers were present. Caddy/HSTS was not runtime-tested because Docker/Podman is unavailable.
+- `npm run test:security` — **4 passed, 0 failed** (production JWT guards/file loading and race-safe, password-redacting admin bootstrap).
+- `npm run test:backup` — **1 passed, 0 failed** (synthetic WAL snapshot, authenticated encryption, restore/integrity, wrong-key and tamper rejection, no-overwrite, and retention).
+- `npm run build` — passed (TypeScript and Vite production build).
+- `npm audit` — **0 vulnerabilities**.
+- Compose YAML parsed and its service/volume/secret topology was statically checked. This sandbox has no Docker, Podman, buildah, container socket, OCI CLI/profile or VM device; no image or Compose runtime test has run here.
+
+A GitHub-hosted integration workflow is included to build/run the Compose stack against synthetic fixtures, exercise local Caddy TLS/HSTS, JWT secret mount, admin bootstrap, container recreation/persistence, scheduled encrypted backups and restore. A local-TLS CI check cannot prove public DNS, Let's Encrypt issuance/renewal, OCI firewall routing, ARM execution or cloud cost.
 
 ### One-off real-browser QA
 

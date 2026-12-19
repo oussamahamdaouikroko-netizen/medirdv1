@@ -1,0 +1,213 @@
+name: Container stack smoke test
+
+on:
+  pull_request:
+    paths:
+      - 'Dockerfile'
+      - 'Caddyfile'
+      - 'compose.yaml'
+      - '.dockerignore'
+      - 'package.json'
+      - 'package-lock.json'
+      - 'server/src/**'
+      - 'server/tests/**'
+      - 'docs/DEPLOYMENT.md'
+      - '.github/workflows/container-stack.yml'
+  push:
+    branches:
+      - arena/6ac3a3c2-medirdv1
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  compose-smoke:
+    name: Build and exercise the private Compose stack
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - name: Check out the reviewed source
+        uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+
+      - name: Set up Node 22
+        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: 22
+
+      - name: Run security and backup tests
+        run: |
+          npm ci
+          npm run test:security
+          npm run test:backup
+
+      - name: Prepare disposable secrets and backup storage
+        shell: bash
+        run: |
+          set -euo pipefail
+          test_root="$RUNNER_TEMP/medirdv-compose"
+          mkdir -p "$test_root"
+          umask 077
+          openssl rand -base64 48 > "$test_root/jwt-secret"
+          openssl genpkey -algorithm RSA -pkeyopt rsa_keygen_bits:3072 -out "$test_root/backup-private.pem"
+          openssl pkey -in "$test_root/backup-private.pem" -pubout -out "$test_root/backup-public.pem"
+          openssl rand -base64 32 > "$test_root/admin-password"
+          chmod 0400 "$test_root/jwt-secret" "$test_root/backup-private.pem" "$test_root/admin-password"
+          chmod 0444 "$test_root/backup-public.pem"
+          sudo chown 1000:1000 "$test_root/jwt-secret" "$test_root/backup-private.pem" "$test_root/admin-password"
+          sudo install -d -o 1000 -g 1000 -m 0700 "$test_root/backups"
+          cat > .env <<EOF
+          DOMAIN=localhost
+          CORS_ORIGINS=
+          JWT_SECRET_FILE=$test_root/jwt-secret
+          BACKUP_PUBLIC_KEY_FILE=$test_root/backup-public.pem
+          BACKUP_DIR=$test_root/backups
+          BACKUP_INTERVAL_SECONDS=10
+          BACKUP_RETENTION_DAYS=2
+          BACKUP_HEALTH_MAX_AGE_SECONDS=120
+          BACKUP_TMPFS_SIZE=128m
+          EOF
+          chmod 0600 .env
+          docker compose version
+          docker compose config --quiet
+
+      - name: Build and start API, backup worker, and local-TLS Caddy
+        run: |
+          docker compose build --pull
+          docker compose up -d
+          deadline=$((SECONDS + 120))
+          until curl --silent --show-error --fail --insecure https://localhost/api/health > "$RUNNER_TEMP/health.json"; do
+            if (( SECONDS >= deadline )); then
+              docker compose ps
+              docker compose logs --no-color --tail=200 medirdv backup caddy
+              exit 1
+            fi
+            sleep 2
+          done
+          node -e "const fs=require('node:fs'); const v=JSON.parse(fs.readFileSync(process.env.RUNNER_TEMP + '/health.json','utf8')); if (!v.ok) process.exit(1); console.log('HTTPS API health passed');"
+          curl --silent --show-error --head http://localhost/api/health | grep -Eiq '^location: https://localhost'
+          curl --silent --show-error --head --insecure https://localhost/api/health | grep -Eiq '^strict-transport-security: max-age=31536000'
+
+      - name: Bootstrap an admin without demo seeding
+        shell: bash
+        run: |
+          set -euo pipefail
+          test_root="$RUNNER_TEMP/medirdv-compose"
+          docker compose run --rm --no-deps \
+            -e BOOTSTRAP_ADMIN_EMAIL='ci-admin@example.invalid' \
+            -e BOOTSTRAP_ADMIN_FIRST_NAME='CI' \
+            -e BOOTSTRAP_ADMIN_LAST_NAME='Admin' \
+            -e BOOTSTRAP_ADMIN_PASSWORD_FILE='/run/bootstrap/admin_password' \
+            --volume "$test_root/admin-password:/run/bootstrap/admin_password:ro" \
+            medirdv npm run admin:bootstrap
+          if docker compose run --rm --no-deps \
+            -e BOOTSTRAP_ADMIN_EMAIL='second-admin@example.invalid' \
+            -e BOOTSTRAP_ADMIN_FIRST_NAME='Second' \
+            -e BOOTSTRAP_ADMIN_LAST_NAME='Admin' \
+            -e BOOTSTRAP_ADMIN_PASSWORD_FILE='/run/bootstrap/admin_password' \
+            --volume "$test_root/admin-password:/run/bootstrap/admin_password:ro" \
+            medirdv npm run admin:bootstrap > "$RUNNER_TEMP/bootstrap-second.log" 2>&1; then
+            echo 'A second admin bootstrap unexpectedly succeeded.'
+            exit 1
+          fi
+          grep -q 'An admin already exists' "$RUNNER_TEMP/bootstrap-second.log"
+          docker compose run --rm --no-deps \
+            --volume "$test_root/admin-password:/run/bootstrap/admin_password:ro" \
+            medirdv node --input-type=module -e '
+              import assert from "node:assert/strict";
+              import { readFileSync } from "node:fs";
+              const password = readFileSync("/run/bootstrap/admin_password", "utf8").trim();
+              const response = await fetch("http://medirdv:8787/api/auth/login", {
+                method: "POST",
+                headers: { "content-type": "application/json" },
+                body: JSON.stringify({ email: "ci-admin@example.invalid", password }),
+              });
+              assert.equal(response.status, 200);
+              const cookie = response.headers.get("set-cookie") || "";
+              assert.match(cookie, /HttpOnly/i);
+              assert.match(cookie, /Secure/i);
+              const session = await response.json();
+              const me = await fetch("http://medirdv:8787/api/me", {
+                headers: { authorization: `Bearer ${session.accessToken}` },
+              });
+              assert.equal(me.status, 200);
+              console.log("JWT secret-file login, authenticated request, and Secure refresh cookie passed.");
+            '
+          docker compose exec -T medirdv node --input-type=module -e '
+            import assert from "node:assert/strict";
+            import { DatabaseSync } from "node:sqlite";
+            const db = new DatabaseSync("/data/medirdv.db", { readOnly: true });
+            assert.equal(db.prepare("SELECT COUNT(*) AS count FROM users").get().count, 1);
+            assert.equal(db.prepare("SELECT COUNT(*) AS count FROM users WHERE role = ? AND email = ?").get("admin", "ci-admin@example.invalid").count, 1);
+            db.close();
+            console.log("One bootstrapped admin; demo seed absent.");
+          '
+
+      - name: Verify scheduled encrypted backups and persistence after restart
+        shell: bash
+        run: |
+          set -euo pipefail
+          test_root="$RUNNER_TEMP/medirdv-compose"
+          deadline=$((SECONDS + 90))
+          count=0
+          while (( SECONDS < deadline )); do
+            count=$(find "$test_root/backups" -maxdepth 1 -type f -name 'medirdv-*.mrdv' | wc -l)
+            if (( count >= 2 )); then break; fi
+            sleep 2
+          done
+          if (( count < 2 )); then
+            docker compose logs --no-color --tail=200 backup
+            echo "Expected the initial and scheduled encrypted backup; found $count."
+            exit 1
+          fi
+          docker compose exec -T backup node server/src/backup.js --health
+          docker compose up -d --no-deps --force-recreate medirdv
+          deadline=$((SECONDS + 90))
+          until docker compose exec -T medirdv node -e "fetch('http://127.0.0.1:8787/api/health').then(r=>{if(!r.ok)process.exit(1)}).catch(()=>process.exit(1))"; do
+            if (( SECONDS >= deadline )); then
+              docker compose logs --no-color --tail=200 medirdv
+              exit 1
+            fi
+            sleep 2
+          done
+          docker compose exec -T medirdv node --input-type=module -e '
+            import assert from "node:assert/strict";
+            import { DatabaseSync } from "node:sqlite";
+            const db = new DatabaseSync("/data/medirdv.db", { readOnly: true });
+            assert.equal(db.prepare("SELECT COUNT(*) AS count FROM users WHERE role = ? AND email = ?").get("admin", "ci-admin@example.invalid").count, 1);
+            db.close();
+            console.log("Admin row persisted across container recreation.");
+          '
+
+      - name: Restore the latest encrypted backup and verify its contents
+        shell: bash
+        run: |
+          set -euo pipefail
+          test_root="$RUNNER_TEMP/medirdv-compose"
+          latest=$(find "$test_root/backups" -maxdepth 1 -type f -name 'medirdv-*.mrdv' -printf '%T@ %p\n' | sort -nr | head -n1 | cut -d' ' -f2-)
+          test -n "$latest"
+          latest_name=$(basename "$latest")
+          docker compose run --rm --no-deps \
+            -e TEST_BACKUP_FILE="/run/restore/backups/$latest_name" \
+            --volume "$test_root/backups:/run/restore/backups:ro" \
+            --volume "$test_root/backup-private.pem:/run/restore/private.pem:ro" \
+            medirdv node --input-type=module -e '
+              import assert from "node:assert/strict";
+              import { DatabaseSync } from "node:sqlite";
+              import { restoreEncryptedBackup } from "./server/src/backup.js";
+              await restoreEncryptedBackup({
+                backupPath: process.env.TEST_BACKUP_FILE,
+                privateKeyFile: "/run/restore/private.pem",
+                outputPath: "/tmp/restored.db",
+              });
+              const db = new DatabaseSync("/tmp/restored.db", { readOnly: true });
+              assert.equal(db.prepare("SELECT COUNT(*) AS count FROM users").get().count, 1);
+              assert.equal(db.prepare("SELECT COUNT(*) AS count FROM users WHERE role = ? AND email = ?").get("admin", "ci-admin@example.invalid").count, 1);
+              assert.equal(db.prepare("PRAGMA integrity_check").get().integrity_check, "ok");
+              db.close();
+              console.log("Encrypted backup authenticated, restored, and passed SQLite integrity_check.");
+            '
+
+      - name: Stop the disposable test stack
+        if: always()
+        run: docker compose down --volumes --remove-orphans

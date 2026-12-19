@@ -34,6 +34,43 @@ services:
       retries: 3
       start_period: 15s
 
+  backup:
+    build: .
+    command: ["node", "server/src/backup.js", "--loop"]
+    restart: unless-stopped
+    init: true
+    environment:
+      NODE_ENV: production
+      DATABASE_PATH: /data/medirdv.db
+      BACKUP_DIR: /backups
+      BACKUP_PUBLIC_KEY_FILE: /run/secrets/backup_public_key
+      BACKUP_INTERVAL_SECONDS: "${BACKUP_INTERVAL_SECONDS:-86400}"
+      BACKUP_RETRY_SECONDS: "${BACKUP_RETRY_SECONDS:-900}"
+      BACKUP_RETENTION_DAYS: "${BACKUP_RETENTION_DAYS:-30}"
+      BACKUP_HEALTH_MAX_AGE_SECONDS: "${BACKUP_HEALTH_MAX_AGE_SECONDS:-259200}"
+      BACKUP_TMP_DIR: /tmp
+    volumes:
+      - medirdv-data:/data:ro
+      - ${BACKUP_DIR:?Set BACKUP_DIR to a private host directory outside the checkout}:/backups
+    secrets:
+      - backup_public_key
+    read_only: true
+    tmpfs:
+      - "/tmp:rw,noexec,nosuid,size=${BACKUP_TMPFS_SIZE:-1g}"
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+    healthcheck:
+      test: ["CMD", "node", "server/src/backup.js", "--health"]
+      interval: 5m
+      timeout: 15s
+      retries: 3
+      start_period: 15m
+    depends_on:
+      medirdv:
+        condition: service_healthy
+
   caddy:
     image: caddy:2-alpine
     restart: unless-stopped
@@ -60,3 +97,5 @@ volumes:
 secrets:
   jwt_secret:
     file: ${JWT_SECRET_FILE:?Set JWT_SECRET_FILE to a protected host file outside this repository}
+  backup_public_key:
+    file: ${BACKUP_PUBLIC_KEY_FILE:?Set BACKUP_PUBLIC_KEY_FILE to the public RSA key used to encrypt backups}

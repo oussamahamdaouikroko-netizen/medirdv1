@@ -4,6 +4,12 @@ dist
 .DS_Store
 server/data/*.db
 server/data/*.db-*
+/backups/
+*.mrdv
+*.sqlite
+*.sqlite-*
+.secrets/
+*backup-private*.pem
 .env
 .env.*
 !.env.example
