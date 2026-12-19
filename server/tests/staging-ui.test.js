@@ -32,7 +32,9 @@ async function checkDashboard(browser, role, accountEmail, accountPassword) {
     await page.getByRole('button', { name: 'Log in', exact: true }).click();
     await page.waitForURL((url) => new URL(url).pathname.startsWith(`/${role}`));
     await page.locator('main').waitFor({ state: 'visible' });
-    assert.ok(await page.locator('main h1, main h2').count(), `${role} dashboard should render a page heading`);
+    const headings = page.locator('main h1, main h2');
+    await headings.first().waitFor({ state: 'visible' });
+    assert.ok(await headings.count(), `${role} dashboard should render a page heading`);
     console.log(`[staging-ui] ${role} dashboard rendered`);
   } finally {
     await context.close();
