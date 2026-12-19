@@ -115,7 +115,7 @@ Check the worker and that files are ciphertext:
 docker compose ps backup
 docker compose logs --tail=100 backup
 docker compose exec backup node server/src/backup.js --health
-find "$BACKUP_DIR" -maxdepth 1 -type f -name 'medirdv-*.mrdv' -printf '%TY-%Tm-%Td %TH:%TM %s bytes %f\n' | sort
+sudo find "$BACKUP_DIR" -maxdepth 1 -type f -name 'medirdv-*.mrdv' -printf '%TY-%Tm-%Td %TH:%TM %s bytes %f\n' | sort
 ```
 
 To restore, first stop the app and backup writer; choose the correct private key by the backup's key ID (the restore tool verifies it). Bring the offline key to the host only for the restore window, make a protected container-readable temporary copy, and keep the original offline. Restore to a **new** filename in the persistent data volume; the tool authenticates the GCM tag, verifies gzip and SQLite integrity, and refuses to overwrite an existing output:
