@@ -1,0 +1,15 @@
+.git
+node_modules
+dist
+coverage
+.env
+.env.*
+!.env.example
+server/data
+backups
+*.mrdv
+*.sqlite
+*.sqlite-*
+.secrets
+*backup-private*.pem
+npm-debug.log*
