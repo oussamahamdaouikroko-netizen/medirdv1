@@ -11,7 +11,7 @@ Other local verification:
 - `npm run build` — passed (TypeScript and Vite production build).
 - `npm audit` — **0 vulnerabilities**.
 - Compose YAML parsed and its service/volume/secret topology was statically checked. The local sandbox has no Docker, Podman, buildah, container socket, OCI CLI/profile or VM device.
-- GitHub-hosted remote Compose integration run **50415529368 passed** on a disposable Ubuntu x86_64 runner. It built and started the API, backup worker, and Caddy; verified API health over Caddy local TLS, HTTP-to-HTTPS redirect and HSTS; booted with a mounted JWT secret, logged in and made an authenticated request with a Secure/HttpOnly refresh cookie; checked first-admin creation/idempotency and no demo seed; observed scheduled encrypted backups; force-recreated the API container and confirmed the admin persisted; then decrypted the latest backup and passed SQLite `integrity_check`.
+- GitHub-hosted remote Compose integration run **50415720242 passed** on a disposable Ubuntu x86_64 runner. It built and started the API, backup worker, and Caddy; verified API health over Caddy local TLS, HTTP-to-HTTPS redirect and HSTS; booted with a mounted JWT secret, logged in and made an authenticated request with a Secure/HttpOnly refresh cookie; checked first-admin creation/idempotency and no demo seed; observed scheduled encrypted backups; force-recreated the API container and confirmed the admin persisted; then decrypted the latest backup and passed SQLite `integrity_check`.
 
 This remote test used synthetic data and Caddy's local issuer, not a public domain/certificate. It does not prove Let's Encrypt issuance/renewal, OCI firewall routing, target ARM64 execution, off-host backup delivery, or cloud pricing/capacity.
 
