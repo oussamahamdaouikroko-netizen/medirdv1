@@ -2,9 +2,9 @@
 
 ## Production-readiness private staging workflow
 
-The GitHub Actions workflow `.github/workflows/container-stack.yml` is being extended to build and run the Docker Compose stack natively on amd64 and arm64 runners. It uses a test-only Compose overlay that binds the API to loopback, local Caddy TLS, disposable mounted secrets/volumes, and synthetic accounts/appointments. It is an ephemeral CI test, not a provider-hosted or public staging deployment. The amd64 path installs Playwright Chromium and is intended to exercise registration/auth, doctor search, booking/cancellation, patient/doctor/admin dashboards, English/French/Arabic UI, RTL and a mobile viewport. Both architectures are intended to test the API, persistence across API container recreation, encrypted backup/restore and SQLite integrity.
+The GitHub Actions workflow `.github/workflows/container-stack.yml` builds and runs the Docker Compose stack natively on amd64 and arm64 runners. It uses a test-only Compose overlay that binds the API to loopback, local Caddy TLS, disposable mounted secrets/volumes, and synthetic accounts/appointments. It is an ephemeral CI test, not a provider-hosted or public staging deployment. The amd64 path installs Playwright Chromium and exercises registration/auth, doctor search, booking/cancellation, patient/doctor/admin dashboards, English/French/Arabic UI, RTL and a mobile viewport. Both architectures test the API, persistence across API container recreation, encrypted backup/restore and SQLite integrity.
 
-**Do not interpret this section as a pass report.** The workflow edits and new browser/API checks are pending validation until a successful run on the current branch. Record the workflow run URL/ID and actual amd64/arm64/API/UI/backup outcomes here. Previous x86_64 Compose runs cover only the earlier smoke suite. See [PRODUCTION_READINESS.md](PRODUCTION_READINESS.md) for the pending gates and [HOSTING_COMPARISON.md](HOSTING_COMPARISON.md) for provider research; no cloud staging host has been provisioned.
+**Latest result: passed.** Runs [50419665695 (push)](https://github.com/oussamahamdaouikroko-netizen/medirdv1/actions/runs/50419665695) and [50419673295 (PR)](https://github.com/oussamahamdaouikroko-netizen/medirdv1/actions/runs/50419673295), commit `d919f91`, passed on native amd64 and arm64 runners. The amd64 Playwright flow passed; browser installation/UI step is intentionally skipped on ARM64. Previous x86_64-only runs do not validate these new paths. See [PRODUCTION_READINESS.md](PRODUCTION_READINESS.md) for exact scope and remaining release gates and [HOSTING_COMPARISON.md](HOSTING_COMPARISON.md) for provider research; no cloud staging host has been provisioned.
 
 ## Automated results
 
@@ -18,12 +18,13 @@ Other local verification:
 - `npm audit` — **0 vulnerabilities**.
 - Compose YAML parsed and its service/volume/secret topology was statically checked. The local sandbox has no Docker, Podman, buildah, container socket, OCI CLI/profile or VM device.
 - GitHub-hosted remote Compose integration run **50415720242 passed** on a disposable Ubuntu x86_64 runner. It built and started the API, backup worker, and Caddy; verified API health over Caddy local TLS, HTTP-to-HTTPS redirect and HSTS; booted with a mounted JWT secret, logged in and made an authenticated request with a Secure/HttpOnly refresh cookie; checked first-admin creation/idempotency and no demo seed; observed scheduled encrypted backups; force-recreated the API container and confirmed the admin persisted; then decrypted the latest backup and passed SQLite `integrity_check`.
+- New native multi-architecture Compose/staging runs **50419665695** and **50419673295** passed on the feature branch commit `d919f91`: image indexes contained both Linux amd64/arm64 manifests; both native runner builds exercised local HTTPS, secret-file bootstrap, synthetic API tests, container recreation and encrypted restore/integrity; amd64 additionally passed the Playwright production-SPA registration/search/booking/cancellation/dashboard/localization/RTL/mobile flow. Chromium/UI is intentionally skipped on ARM64.
 
-This remote test used synthetic data and Caddy's local issuer, not a public domain/certificate. It does not prove Let's Encrypt issuance/renewal, OCI firewall routing, target ARM64 execution, off-host backup delivery, or cloud pricing/capacity.
+These remote tests used synthetic data and Caddy's local issuer, not a public domain/certificate. They do not prove Let's Encrypt issuance/renewal, provider firewall routing, OCI A1 provisioning/capacity, off-host backup delivery, or cloud pricing.
 
 ### One-off real-browser QA
 
-A headless Chromium/Playwright run against the production build and a disposable seeded SQLite database covered patient and doctor registration, login/logout, public doctor search/profile, booking and cancellation, patient/doctor/admin dashboards, role denial, suspended-session expiry, direct nested-route refresh, French/English/Arabic switching, Arabic RTL, and mobile layouts at 390 px. It found and fixed: a CSP-blocked inline appearance script, dropdown content being discarded, and doctor registration rejecting blank optional practice fields. The production build was rechecked; the selected browser flows passed after those fixes. The temporary browser runner was not added as a project dependency or CI suite.
+An earlier headless Chromium/Playwright run against the production build and a disposable seeded SQLite database covered patient and doctor registration, login/logout, public doctor search/profile, booking and cancellation, patient/doctor/admin dashboards, role denial, suspended-session expiry, direct nested-route refresh, French/English/Arabic switching, Arabic RTL, and mobile layouts at 390 px. It found and fixed a CSP-blocked inline appearance script, dropdown content being discarded, and doctor registration rejecting blank optional practice fields. The production build was rechecked and the selected flows passed after those fixes. A maintained Playwright dev dependency and narrower reproducible private-Compose CI flow have now been added; see the current run results above.
 
 The production build emitted a large shared JavaScript entry and Recharts chunk; page-level lazy loading is enabled. Consider finer vendor chunking if further first-load reduction is needed.
 
@@ -42,7 +43,7 @@ Use Node 22+ to get the built-in SQLite module. The generated test database is g
 
 ## Manual QA checklist
 
-A browser-based E2E runner is not included. Before a production release, manually test the following with seeded accounts and a disposable DB:
+The private CI browser flow covers selected seeded/synthetic paths but not the full matrix. Before a production release, also manually test the following with synthetic accounts and a disposable DB:
 
 ### Booking and permissions
 

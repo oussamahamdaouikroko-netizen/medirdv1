@@ -6,9 +6,9 @@
 
 **Not production-ready. No hosting provider is selected.** The existing Compose stack and local encrypted backup/restore implementation have useful x86_64 CI evidence, but there is no provider-hosted staging, no tested public ACME certificate, no target-host network test, no off-host backup delivery, no project-specific DPA, and no legal/privacy sign-off.
 
-The latest audited repository commit before the current changes was `83454855694ba9d38454daf11a1093f466185e20` (`8345485`), PR #1 was open on `arena/6ac3a3c2-medirdv1`, and the prior x86_64 container checks passed. Git reports the HEAD author and committer timestamps as **2026-12-19**, two days after this assessment date. The timestamp mismatch is unexplained; verify commit provenance before release. Do not rewrite or deploy the commit until the release owner confirms.
+The latest audited repository commit before this work was `83454855694ba9d38454daf11a1093f466185e20` (`8345485`), PR #1 was open on `arena/6ac3a3c2-medirdv1`, and the prior x86_64 container checks passed. Git metadata for that HEAD and the new branch commits reports author/committer timestamps on **2026-12-19**, two days after this assessment date. The mismatch is unexplained; have the release owner verify the clock/provenance before release. Do not rewrite or deploy any commit until confirmed.
 
-The repository now pins candidate multi-platform Node and Caddy image-index digests and defines native AMD64/ARM64 plus private Compose UI/API checks. Those new references and tests are **not evidence of a pass until the branch workflow has run successfully**; record the run IDs and actual outcomes here after CI. The previous CI evidence remains x86_64 only.
+The repository now pins multi-platform Node and Caddy image-index digests. Native AMD64/ARM64 and synthetic private Compose/API tests passed in [push run 50419665695](https://github.com/oussamahamdaouikroko-netizen/medirdv1/actions/runs/50419665695) and [PR run 50419673295](https://github.com/oussamahamdaouikroko-netizen/medirdv1/actions/runs/50419673295) on commit `d919f91`. The AMD64 Playwright staging flow passed; its browser step is intentionally skipped on ARM64. Both runs verified index manifests, native container build/start, local TLS/HSTS, bootstrap, persistence, and encrypted backup/restore. This is CI on GitHub-hosted runners—not OCI capacity, a provider-hosted staging VM, public HTTPS, off-host backup delivery, or production validation.
 
 See [test-only provider comparison](HOSTING_COMPARISON.md) for the full Djezzy Cloud, HOSTARTS VPS and OCI Always Free matrix, sources, conditional test recommendation and quote checklist.
 
@@ -16,12 +16,12 @@ See [test-only provider comparison](HOSTING_COMPARISON.md) for the full Djezzy C
 
 | Area | Current evidence / finding | Gate |
 | --- | --- | --- |
-| Deployment instructions | `docs/DEPLOYMENT.md` documents one Linux host, Node/Express + static Vite SPA + single-writer SQLite + Caddy, Compose secrets, encrypted local backups and restore. Public DNS/ACME, target cloud network and ARM64 host were not previously tested. | Review target-specific configuration before any deployment. Do not publish API port 8787. |
-| Test instructions / feature coverage | `docs/TESTING.md` records API, security, backup, build, audit, selected prior browser QA and remaining accessibility/device/manual checks. Existing API suite has 41 tests; earlier remote stack tests exercised HTTPS redirect/HSTS, secret mounts, bootstrap, backup, restart and restore on x86_64. | New private Compose API/UI coverage and ARM64 results are pending the current workflow. Manual 360/768/desktop, keyboard/screen-reader, reduced-motion and full RTL accessibility review remain. |
+| Deployment instructions | `docs/DEPLOYMENT.md` documents one Linux host, Node/Express + static Vite SPA + single-writer SQLite + Caddy, Compose secrets, encrypted local backups and restore. GitHub ARM64 CI passed; target provider network/VM architecture, public DNS/ACME and ingress remain untested. | Review target-specific configuration before any deployment. Do not publish API port 8787. |
+| Test instructions / feature coverage | `docs/TESTING.md` records API, security, backup, build, audit, prior browser QA and remaining accessibility/device/manual checks. The 41-test API suite passes locally; native Compose runs 50419665695 and 50419673295 passed synthetic API, UI (AMD64), restart/persistence and backup/restore checks. | Manual 360/768/desktop, keyboard/screen-reader, reduced-motion and full RTL accessibility review remain. CI's local TLS is not public HTTPS. |
 | Limitations | `docs/LIMITATIONS.md` correctly identifies missing application MFA, plaintext live SQLite, single-host SQLite, in-memory rate limiting, local-only backups, no external alerts, no integrated payment/notification channels and no clinical record/file workflow. | Do not represent missing features as implemented. Do not process real patient data. |
-| Current commit / PR | Prior HEAD `8345485`; PR #1 open; two prior checks passed. HEAD timestamp anomaly recorded above. | Keep work on `arena/6ac3a3c2-medirdv1`; do not merge without approval. Verify latest checks and commit identity before release. |
-| Base-image immutability | Dockerfile Node and Compose Caddy references now include candidate SHA-256 multi-platform index digests. CI is being extended to inspect both Linux architecture descriptors and build on native runners. | Pin is not validated until Docker registry inspection and the native architecture workflow both pass. Update digest via reviewed change and re-run. |
-| ARM64 | Previous stack tests were x86_64. New workflow targets `ubuntu-24.04-arm` for native ARM64 container build/run; this is a test plan until a successful run is recorded. | Do not claim OCI A1 compatibility from GitHub runner results alone; OCI capacity and provisioning remain unverified. |
+| Current commit / PR | Pre-change HEAD was `8345485`; the tested code commit is `d919f91` on open PR #1. The latest push/PR matrix runs passed; this readiness-report update is documentation-only. The timestamp anomaly is recorded above. | Keep work on `arena/6ac3a3c2-medirdv1`; do not merge without approval. Reconfirm commit identity and the latest checks before any release. |
+| Base-image immutability | Dockerfile Node and Compose Caddy references include SHA-256 multi-platform index digests; both indexes were inspected for Linux amd64/arm64 manifests and built successfully by the latest native matrix runs. | Pin/build validation passed for commit `d919f91`. This does not certify that the digest is currently patched; monitor upstream security releases and repeat on reviewed updates. |
+| ARM64 | Workflow run 50419665695 (push) and 50419673295 (PR) both passed the full non-browser Compose/API/persistence/backup flow on native `ubuntu-24.04-arm`. | GitHub runner success establishes this container stack's CI ARM64 execution, not OCI A1 compatibility, provider capacity, or an Algeria host. OCI account/capacity remains unverified. |
 | Hosting | No account, instance, quote or provider support ticket exists. The local Compose test stack runs only in disposable CI. | Obtain exact written quotes, contract/SLA/DPA and owner approval before a provider-hosted stage. |
 
 ## Container references and architecture
@@ -31,7 +31,7 @@ The current pins are Docker Library **index** digests (not architecture-specific
 - Node: `node:22-bookworm-slim@sha256:bb1bfa8eeb0ecbb463fc52f1b689d147b73f53cc57ab6cf0d22eb27504e27070`
 - Caddy: `caddy:2-alpine@sha256:003a97808e781aa9f7e75cc2f43d34d461099031faf5e20faefb9f61126836f0`
 
-These values were previously retrieved as candidate multi-platform index digests. The new workflow inspects each immutable index for both `linux/amd64` and `linux/arm64`, then builds and runs the stack on native GitHub-hosted architecture runners. **Until those checks pass, treat the pins and ARM64 as pending validation.** Pinning prevents mutable tag drift; it does not certify that the selected image is currently patched. Track upstream image updates and repeat the security/build checks on a reviewed cadence.
+These values were initially selected as candidate multi-platform index digests. The current workflow inspected each immutable index for `linux/amd64` and `linux/arm64`, then built and ran the stack on native GitHub-hosted runners. Both architectures passed in runs 50419665695 and 50419673295 for commit `d919f91`. Pinning prevents mutable tag drift; it does not certify that the selected image is currently patched. Track upstream image updates and repeat the security/build checks on a reviewed cadence.
 
 The production `compose.yaml` keeps API port 8787 internal. The new `.github/compose.ci.yaml` is test-only and binds it to `127.0.0.1` on an ephemeral Actions runner for synthetic test traffic; it is not used for production deployment.
 
@@ -70,7 +70,7 @@ The staging workflow uses GitHub Actions as an ephemeral private test host, with
 4. On x86_64, use Playwright against the built SPA behind private Caddy TLS to test synthetic patient registration/login, doctor search, booking/cancellation, patient/doctor/admin dashboards, English/French/Arabic switching, RTL and a 390 px viewport.
 5. Recreate the API container and verify persistence; create an encrypted backup of the synthetic staging dataset and restore it to a new temporary SQLite file; destroy the stack and its volumes.
 
-**Result status:** pending the first successful run of the amended branch workflow. No external staging URL exists. The prior x86_64 runs (including run `50415720242`) passed only the earlier Compose/bootstrap/backup/restart/restore flow; they do not prove the new native ARM64 or browser/UI checks. Record new run IDs, architecture and each pass/fail after CI completes. A CI run does not validate a paid provider, public ACME, public ingress, off-host backup delivery or legal compliance.
+**Result status:** passed on commit `d919f91`. Runs [50419665695 (push)](https://github.com/oussamahamdaouikroko-netizen/medirdv1/actions/runs/50419665695) and [50419673295 (PR)](https://github.com/oussamahamdaouikroko-netizen/medirdv1/actions/runs/50419673295) completed successfully on native AMD64 and ARM64 runners. Both validated multi-platform image indexes, production-mode container stack/local TLS, mounted secret/admin bootstrap, API tests, persistence after recreation, encrypted backup/restore and SQLite integrity. The AMD64 path additionally passed the Playwright patient registration, doctor search, booking/cancellation, patient/doctor/admin dashboard, English/French/Arabic RTL and 390px checks. ARM64 deliberately skips browser installation/UI. This is an ephemeral CI staging exercise using synthetic data; no external staging URL or provider exists. It does not validate a paid provider, public ACME, public ingress, off-host backup delivery, OCI A1 provisioning/capacity or legal compliance.
 
 ## Legal and data-protection risks
 
@@ -80,13 +80,11 @@ HOSTARTS' current public terms state an ARPCE authorization is “in progress”
 
 ## Remaining blockers before any production decision
 
-1. Successful current native AMD64 and ARM64 image-index/build/Compose checks; record workflow run IDs and resolve any failures.
-2. Successful synthetic private Compose API and Playwright browser run; preserve logs without secrets/PII and verify disposable volumes were removed.
-3. Written, SKU-specific provider quote and contract answers for price/taxes, architecture, Docker/Compose, residency of every copy, persistence, backups/restore, firewall, support, SLA, DPA and exit. No quote is on file.
-4. Owner/counsel approval of hosting location and legal obligations; no provider selected.
-5. Verified host disk encryption, SSH/firewall, OS patching, secret handling, MFA for administrators and incident escalation.
-6. Encrypted off-host backup delivery, age/upload alerts, retention/key-custody policy and a provider-host restore drill. Existing backups are host-local unless a destination is configured.
-7. External monitoring/alerting, privacy-safe operational logs, certificate renewal test and public HTTPS/ingress test on a controlled domain.
-8. Full accessibility/responsive/language QA, independent security review/penetration test, rollback owner/change window and explicit owner release approval.
+1. Written, SKU-specific provider quote and contract answers for price/taxes, architecture, Docker/Compose, residency of every copy, persistence, backups/restore, firewall, support, SLA, DPA and exit. No quote is on file.
+2. Owner/counsel approval of hosting location and legal obligations; no provider selected.
+3. Verified production-host disk encryption, SSH/firewall, OS patching, secret handling, MFA for administrators and incident escalation.
+4. Encrypted off-host backup delivery, age/upload alerts, retention/key-custody policy and a provider-host restore drill. Existing backups are host-local unless a destination is configured.
+5. External monitoring/alerting, privacy-safe operational logs, certificate renewal test and public HTTPS/ingress test on a controlled domain.
+6. Full accessibility/responsive/language QA, independent security review/penetration test, rollback owner/change window and explicit owner release approval.
 
 Until these gates are closed, keep all tests disposable and synthetic. Do not deploy publicly, merge PR #1 or use real patient information without explicit user approval.
