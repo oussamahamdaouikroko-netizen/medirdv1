@@ -33,6 +33,7 @@ The production build emitted a large shared JavaScript entry and Recharts chunk;
 The test file expects a running API. Use a disposable DB; tests mutate it:
 
 ```sh
+cp .env.example .env # Safe development defaults; keep the generated .env untracked.
 DATABASE_PATH=./server/data/test-medirdv.db PORT=8788 npm run seed
 DATABASE_PATH=./server/data/test-medirdv.db PORT=8788 npm run dev:api
 # another terminal

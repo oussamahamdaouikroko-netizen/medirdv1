@@ -202,6 +202,7 @@ The encrypted files in `/var/backups/medirdv` remain on the same host and may be
 ## Local verification
 
 ```sh
+cp .env.example .env # Development-only defaults; never put production secrets in this file.
 npm ci
 npm run build
 npm run test:security
