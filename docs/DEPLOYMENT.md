@@ -20,7 +20,7 @@ For any public host, allow TCP 22 only from the operator's admin IP, TCP 80/443 
 - Compose secrets sourced from files are read-only mounts, not a cloud secret manager. Keep the source secret files outside the checkout, do not put them in images or `.env`, and restrict host ownership/modes as below. The Compose stack assumes one directly-connected Caddy hop (`TRUST_PROXY=1`); do not publish the API port or change proxy topology without recalculating that trust setting.
 - The app and SQLite file are not encrypted at the application layer while running. Enable/verify host block-volume encryption and host access controls. Backup encryption does not substitute for data-at-rest protection of the live database.
 
-A GitHub-hosted Linux workflow at `.github/workflows/container-stack.yml` is intended to exercise the built Compose stack with synthetic data, local Caddy TLS, secret mounts, admin bootstrap, container recreation, and backup restore. It makes no public deployment and uses no production credentials. Check its actual status on PR #1; a workflow definition alone is not evidence of a passing run.
+A GitHub-hosted Linux workflow at `.github/workflows/container-stack.yml` exercises the built Compose stack with synthetic data, local Caddy TLS, secret mounts, admin bootstrap, container recreation, and backup restore. Run **50415529368 passed** on x86_64. It makes no public deployment and uses no production credentials. It does not validate OCI ARM64 execution, public ACME, cloud storage, or pricing; verify the latest run for any subsequent change.
 
 ## Prepare a host (only after approval)
 
@@ -44,6 +44,7 @@ A GitHub-hosted Linux workflow at `.github/workflows/container-stack.yml` is int
    umask 077
    openssl genpkey -algorithm RSA -pkeyopt rsa_keygen_bits:3072 -out backup-private.pem
    openssl pkey -in backup-private.pem -pubout -out backup-public.pem
+   # Securely transfer only the public key to the app host, then run there:
    sudo install -o root -g root -m 0644 backup-public.pem /etc/medirdv/backup-public.pem
    # Move backup-private.pem to the approved offline/encrypted key store; do not copy it to the app host.
    ```

@@ -10,9 +10,10 @@ Other local verification:
 - `npm run test:backup` — **1 passed, 0 failed** (synthetic WAL snapshot, authenticated encryption, restore/integrity, wrong-key and tamper rejection, no-overwrite, and retention).
 - `npm run build` — passed (TypeScript and Vite production build).
 - `npm audit` — **0 vulnerabilities**.
-- Compose YAML parsed and its service/volume/secret topology was statically checked. This sandbox has no Docker, Podman, buildah, container socket, OCI CLI/profile or VM device; no image or Compose runtime test has run here.
+- Compose YAML parsed and its service/volume/secret topology was statically checked. The local sandbox has no Docker, Podman, buildah, container socket, OCI CLI/profile or VM device.
+- GitHub-hosted remote Compose integration run **50415529368 passed** on a disposable Ubuntu x86_64 runner. It built and started the API, backup worker, and Caddy; verified API health over Caddy local TLS, HTTP-to-HTTPS redirect and HSTS; booted with a mounted JWT secret, logged in and made an authenticated request with a Secure/HttpOnly refresh cookie; checked first-admin creation/idempotency and no demo seed; observed scheduled encrypted backups; force-recreated the API container and confirmed the admin persisted; then decrypted the latest backup and passed SQLite `integrity_check`.
 
-A GitHub-hosted integration workflow is included to build/run the Compose stack against synthetic fixtures, exercise local Caddy TLS/HSTS, JWT secret mount, admin bootstrap, container recreation/persistence, scheduled encrypted backups and restore. A local-TLS CI check cannot prove public DNS, Let's Encrypt issuance/renewal, OCI firewall routing, ARM execution or cloud cost.
+This remote test used synthetic data and Caddy's local issuer, not a public domain/certificate. It does not prove Let's Encrypt issuance/renewal, OCI firewall routing, target ARM64 execution, off-host backup delivery, or cloud pricing/capacity.
 
 ### One-off real-browser QA
 
