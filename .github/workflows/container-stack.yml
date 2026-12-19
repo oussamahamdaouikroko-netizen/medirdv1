@@ -11,7 +11,14 @@ on:
       - 'package-lock.json'
       - 'server/src/**'
       - 'server/tests/**'
+      - 'src/**'
+      - 'index.html'
+      - 'vite.config.*'
+      - 'tailwind.config.*'
       - 'docs/DEPLOYMENT.md'
+      - 'docs/PRODUCTION_READINESS.md'
+      - 'docs/HOSTING_COMPARISON.md'
+      - '.github/compose.ci.yaml'
       - '.github/workflows/container-stack.yml'
   push:
     branches:
@@ -23,12 +30,51 @@ permissions:
 
 jobs:
   compose-smoke:
-    name: Build and exercise the private Compose stack
-    runs-on: ubuntu-24.04
-    timeout-minutes: 30
+    name: Build and exercise the private Compose stack (${{ matrix.architecture }})
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - architecture: amd64
+            runner: ubuntu-24.04
+          - architecture: arm64
+            runner: ubuntu-24.04-arm
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 45
+    env:
+      # The test-only overlay binds API port 8787 to loopback on the ephemeral runner.
+      # The production compose.yaml continues to expose no host API port.
+      COMPOSE_FILE: compose.yaml:.github/compose.ci.yaml
     steps:
       - name: Check out the reviewed source
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Validate immutable Node and Caddy image indexes and native runner architecture
+        env:
+          EXPECTED_ARCH: ${{ matrix.architecture }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          case "$EXPECTED_ARCH:$(uname -m)" in
+            amd64:x86_64|arm64:aarch64) ;;
+            *) echo "Expected $EXPECTED_ARCH runner, got $(uname -m)."; exit 1 ;;
+          esac
+          node_image=$(sed -n 's/^FROM \(node:[^ ]*\) AS .*/\1/p' Dockerfile | head -n1)
+          caddy_image=$(sed -n 's/^[[:space:]]*image:[[:space:]]*\(caddy:[^[:space:]]*\)/\1/p' compose.yaml | head -n1)
+          test -n "$node_image" && test -n "$caddy_image"
+          for image in "$node_image" "$caddy_image"; do
+            digest=${image##*@sha256:}
+            if [[ "$digest" == "$image" || ! "$digest" =~ ^[0-9a-f]{64}$ ]]; then
+              echo "Image is not pinned to a SHA-256 digest: $image"
+              exit 1
+            fi
+            raw=$(docker buildx imagetools inspect --raw "$image")
+            for architecture in amd64 arm64; do
+              printf '%s' "$raw" | jq -e --arg architecture "$architecture" \
+                '[.manifests[]? | select(.platform.os == "linux" and .platform.architecture == $architecture)] | length > 0' >/dev/null
+            done
+            echo "Verified both linux/amd64 and linux/arm64 manifests in $image"
+          done
 
       - name: Set up Node 22
         uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
@@ -40,6 +86,10 @@ jobs:
           npm ci
           npm run test:security
           npm run test:backup
+
+      - name: Install Chromium for production-SPA staging checks
+        if: matrix.architecture == 'amd64'
+        run: npx playwright install --with-deps chromium
 
       - name: Prepare disposable secrets and backup storage
         shell: bash
@@ -216,6 +266,102 @@ jobs:
               assert.equal(db.prepare("PRAGMA integrity_check").get().integrity_check, "ok");
               db.close();
               console.log("Encrypted backup authenticated, restored, and passed SQLite integrity_check.");
+            '
+
+      - name: Recreate private staging with synthetic accounts and appointments
+        shell: bash
+        run: |
+          set -euo pipefail
+          docker compose down --volumes --remove-orphans
+          # Demo seed is allowed only in this disposable test database. Production
+          # service containers continue to run with NODE_ENV=production.
+          docker compose run --rm --no-deps -e NODE_ENV=development medirdv npm run seed
+          docker compose up -d
+          deadline=$((SECONDS + 120))
+          until curl --silent --show-error --fail --insecure https://localhost/api/health > "$RUNNER_TEMP/seeded-health.json"; do
+            if (( SECONDS >= deadline )); then
+              docker compose ps
+              docker compose logs --no-color --tail=200 medirdv backup caddy
+              exit 1
+            fi
+            sleep 2
+          done
+          node -e "const fs=require('node:fs'); const v=JSON.parse(fs.readFileSync(process.env.RUNNER_TEMP + '/seeded-health.json','utf8')); if (!v.ok) process.exit(1); console.log('Private seeded Compose staging is healthy over local HTTPS.');"
+          API_BASE_URL=http://127.0.0.1:8787 npm run test:api
+
+      - name: Exercise registration, booking, cancellation, dashboards, and localization in the private SPA
+        if: matrix.architecture == 'amd64'
+        env:
+          STAGING_BASE_URL: https://localhost
+        run: npm run test:staging-ui
+
+      - name: Verify seeded and synthetic rows survive API container recreation
+        shell: bash
+        env:
+          EXPECTED_ARCH: ${{ matrix.architecture }}
+        run: |
+          set -euo pipefail
+          docker compose up -d --no-deps --force-recreate medirdv
+          deadline=$((SECONDS + 90))
+          until curl --silent --show-error --fail --insecure https://localhost/api/health >/dev/null; do
+            if (( SECONDS >= deadline )); then
+              docker compose logs --no-color --tail=200 medirdv
+              exit 1
+            fi
+            sleep 2
+          done
+          docker compose exec -T -e EXPECTED_ARCH="$EXPECTED_ARCH" medirdv node --input-type=module -e '
+            import assert from "node:assert/strict";
+            import { DatabaseSync } from "node:sqlite";
+            const db = new DatabaseSync("/data/medirdv.db", { readOnly: true });
+            assert.ok(db.prepare("SELECT COUNT(*) AS count FROM users").get().count > 1, "synthetic users should persist");
+            assert.ok(db.prepare("SELECT COUNT(*) AS count FROM appointments").get().count > 0, "synthetic appointments should persist");
+            assert.equal(db.prepare("SELECT COUNT(*) AS count FROM users WHERE email = ?").get("admin@medirdv.dz").count, 1);
+            if (process.env.EXPECTED_ARCH === "amd64") {
+              assert.equal(db.prepare("SELECT COUNT(*) AS count FROM users WHERE email LIKE ?").get("staging-ui-%@example.invalid").count, 1);
+              assert.equal(db.prepare("SELECT COUNT(*) AS count FROM appointments WHERE reason LIKE ? AND status = ?").get("SYNTHETIC_STAGING_CANCEL_%", "cancelled").count, 1);
+            }
+            assert.equal(db.prepare("PRAGMA integrity_check").get().integrity_check, "ok");
+            db.close();
+            console.log("Synthetic accounts and appointments survived container recreation with an intact SQLite database.");
+          '
+
+      - name: Create and restore an encrypted backup of the synthetic staging dataset
+        shell: bash
+        env:
+          EXPECTED_ARCH: ${{ matrix.architecture }}
+        run: |
+          set -euo pipefail
+          test_root="$RUNNER_TEMP/medirdv-compose"
+          docker compose exec -T backup node server/src/backup.js --once
+          docker compose exec -T backup node server/src/backup.js --health
+          latest=$(sudo find "$test_root/backups" -maxdepth 1 -type f -name 'medirdv-*.mrdv' -printf '%T@ %p\n' | sort -nr | head -n1 | cut -d' ' -f2-)
+          test -n "$latest"
+          latest_name=$(basename "$latest")
+          docker compose run --rm --no-deps \
+            -e TEST_BACKUP_FILE="/run/restore/backups/$latest_name" \
+            -e EXPECTED_ARCH="$EXPECTED_ARCH" \
+            --volume "$test_root/backups:/run/restore/backups:ro" \
+            --volume "$test_root/backup-private.pem:/run/restore/private.pem:ro" \
+            medirdv node --input-type=module -e '
+              import assert from "node:assert/strict";
+              import { DatabaseSync } from "node:sqlite";
+              import { restoreEncryptedBackup } from "./server/src/backup.js";
+              await restoreEncryptedBackup({
+                backupPath: process.env.TEST_BACKUP_FILE,
+                privateKeyFile: "/run/restore/private.pem",
+                outputPath: "/tmp/restored-staging.db",
+              });
+              const db = new DatabaseSync("/tmp/restored-staging.db", { readOnly: true });
+              assert.ok(db.prepare("SELECT COUNT(*) AS count FROM users").get().count > 1);
+              assert.ok(db.prepare("SELECT COUNT(*) AS count FROM appointments").get().count > 0);
+              assert.equal(db.prepare("PRAGMA integrity_check").get().integrity_check, "ok");
+              if (process.env.EXPECTED_ARCH === "amd64") {
+                assert.equal(db.prepare("SELECT COUNT(*) AS count FROM users WHERE email LIKE ?").get("staging-ui-%@example.invalid").count, 1);
+                assert.equal(db.prepare("SELECT COUNT(*) AS count FROM appointments WHERE reason LIKE ? AND status = ?").get("SYNTHETIC_STAGING_CANCEL_%", "cancelled").count, 1);
+              }
+              db.close();
+              console.log("Encrypted synthetic staging snapshot restored and passed SQLite integrity_check.");
             '
 
       - name: Stop the disposable test stack

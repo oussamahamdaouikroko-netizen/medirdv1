@@ -1,0 +1,6 @@
+# CI-only override: expose the API on loopback so host-side synthetic tests can
+# exercise the same Compose stack without publishing port 8787 to the network.
+services:
+  medirdv:
+    ports:
+      - "127.0.0.1:8787:8787"

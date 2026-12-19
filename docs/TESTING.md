@@ -1,5 +1,11 @@
 # Testing report
 
+## Production-readiness private staging workflow
+
+The GitHub Actions workflow `.github/workflows/container-stack.yml` is being extended to build and run the Docker Compose stack natively on amd64 and arm64 runners. It uses a test-only Compose overlay that binds the API to loopback, local Caddy TLS, disposable mounted secrets/volumes, and synthetic accounts/appointments. It is an ephemeral CI test, not a provider-hosted or public staging deployment. The amd64 path installs Playwright Chromium and is intended to exercise registration/auth, doctor search, booking/cancellation, patient/doctor/admin dashboards, English/French/Arabic UI, RTL and a mobile viewport. Both architectures are intended to test the API, persistence across API container recreation, encrypted backup/restore and SQLite integrity.
+
+**Do not interpret this section as a pass report.** The workflow edits and new browser/API checks are pending validation until a successful run on the current branch. Record the workflow run URL/ID and actual amd64/arm64/API/UI/backup outcomes here. Previous x86_64 Compose runs cover only the earlier smoke suite. See [PRODUCTION_READINESS.md](PRODUCTION_READINESS.md) for the pending gates and [HOSTING_COMPARISON.md](HOSTING_COMPARISON.md) for provider research; no cloud staging host has been provisioned.
+
 ## Automated results
 
 The current API suite completed with **41 passed, 0 failed** (`npm run test:api`) against the local Express API and a disposable seeded database. In addition to the existing registration/login, refresh-token rotation, booking-window, double-booking, rescheduling, cancellation, RBAC/ownership, admin, availability, notification and rate-limit coverage, it verifies that doctor registration accepts blank optional practice fields and that suspending an account immediately blocks an already-issued access token.

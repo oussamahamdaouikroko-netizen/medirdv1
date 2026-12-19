@@ -80,7 +80,11 @@ app.use((err, _req, res, _next) => {
   if (err?.type === 'entity.parse.failed') {
     return res.status(400).json({ error: { code: 'BAD_JSON', message: 'Malformed request body.' } });
   }
-  console.error('[api] unhandled error:', err);
+  const safeCode = typeof err?.code === 'string' && /^[A-Z0-9_-]{1,40}$/.test(err.code)
+    ? err.code
+    : 'UNEXPECTED';
+  // Never write raw exception messages/stacks or request data to production logs.
+  console.error(`[api] ${safeCode}: unhandled request failure (details withheld)`);
   res.status(500).json({ error: { code: 'INTERNAL', message: 'Something went wrong on our side.' } });
 });
 

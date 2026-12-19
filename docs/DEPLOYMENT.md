@@ -17,6 +17,8 @@ Checked against Oracle's public [Always Free resources](https://docs.oracle.com/
 
 OCI is therefore, at most, a synthetic-data pilot candidate—not a production or zero-cost guarantee. Before provisioning, confirm the current eligibility label, home-region capacity, limits, volume usage, and full regional estimate in the target tenancy; configure a budget/usage alert and stop if any resource is billable or the quote is unacceptable. Free service is not an uptime, backup, privacy, or compliance commitment.
 
+See [HOSTING_COMPARISON.md](HOSTING_COMPARISON.md) for the test-only comparison of Djezzy Cloud, HOSTARTS Algeria VPS and OCI, including public prices/unknowns, support/SLA/DPA caveats and a written-quote checklist. No provider has been selected or contacted.
+
 For any public host, allow TCP 22 only from the operator's admin IP, TCP 80/443 publicly, and optionally UDP 443 for HTTP/3. Point DNS at the host. Do not expose API port 8787.
 
 ## Container configuration review

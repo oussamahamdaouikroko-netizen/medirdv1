@@ -1,8 +1,8 @@
 // Medirdv API test suite — run with: npm run test:api
-// Requires the API to be running (npm run dev:api) on PORT (default 8787).
+// Requires a running API; set API_BASE_URL for a remote/private stack, or PORT (default 8787) locally.
 import assert from 'node:assert/strict';
 
-const BASE = `http://127.0.0.1:${process.env.PORT || 8787}`;
+const BASE = process.env.API_BASE_URL || `http://127.0.0.1:${process.env.PORT || 8787}`;
 let passed = 0;
 let failed = 0;
 const failures = [];

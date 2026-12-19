@@ -51,8 +51,10 @@ test('only one concurrent first-admin bootstrap can commit, and passwords are no
   const emails = ['first.synthetic@example.invalid', 'second.synthetic@example.invalid'];
   const results = await Promise.all(emails.map((email) => runBootstrap(email, passwordFile, databasePath)));
   assert.deepEqual(results.map((result) => result.status).sort(), [0, 1]);
-  for (const result of results) {
-    assert.equal(`${result.stdout}${result.stderr}`.includes(password), false, 'password must never appear in process output');
+  for (const [index, result] of results.entries()) {
+    const output = `${result.stdout}${result.stderr}`;
+    assert.equal(output.includes(password), false, 'password must never appear in process output');
+    assert.equal(output.includes(emails[index]), false, 'admin email must not appear in bootstrap logs');
   }
 
   const db = new DatabaseSync(databasePath, { readOnly: true });
@@ -68,4 +70,5 @@ test('only one concurrent first-admin bootstrap can commit, and passwords are no
   assert.equal(later.status, 1);
   assert.match(later.stderr, /An admin already exists/);
   assert.equal(`${later.stdout}${later.stderr}`.includes(password), false);
+  assert.equal(`${later.stdout}${later.stderr}`.includes('third.synthetic@example.invalid'), false);
 });

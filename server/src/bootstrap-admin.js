@@ -1,4 +1,4 @@
-// One-time, offline first-admin bootstrap. Never seeds demo users or logs a password.
+// One-time, offline first-admin bootstrap. Never seeds demo users or logs credentials/identity.
 import bcrypt from 'bcryptjs';
 import { readFileSync } from 'node:fs';
 import db, { get, run } from './db.js';
@@ -41,7 +41,7 @@ try {
     try { db.exec('ROLLBACK'); } catch {}
     throw error;
   }
-  console.log(`[bootstrap] Initial admin account created for ${email}. Remove the temporary password file now.`);
+  console.log('[bootstrap] Initial admin account created. Remove the temporary password file now.');
 } catch (error) {
   console.error(`[bootstrap] ${error instanceof Error ? error.message : 'Admin bootstrap failed.'}`);
   process.exitCode = 1;
