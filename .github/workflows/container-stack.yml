@@ -147,6 +147,16 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
+          report_failure() {
+            status=$?
+            trap - ERR
+            echo "::error title=Backup persistence diagnostic::command=$BASH_COMMAND exit=$status"
+            logs=$(docker compose logs --no-color --tail=80 backup medirdv 2>&1 || true)
+            logs=${logs//$'\n'/ | }
+            echo "::error title=Container log tail::${logs:0:3500}"
+            exit "$status"
+          }
+          trap report_failure ERR
           test_root="$RUNNER_TEMP/medirdv-compose"
           deadline=$((SECONDS + 90))
           count=0
